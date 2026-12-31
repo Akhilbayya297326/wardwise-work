@@ -4,8 +4,9 @@ import { request } from './api.mjs'
 import { createMongoStore, createSqliteStore } from './store.mjs'
 const app = express()
 const dev = process.argv.includes('--dev')
-app.locals.store = process.env.MONGODB_URI
-  ? await createMongoStore(process.env.MONGODB_URI)
+const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI
+app.locals.store = mongoUri
+  ? await createMongoStore(mongoUri)
   : await createSqliteStore('data/plans.sqlite', readFileSync('drizzle/0000_plans.sql', 'utf8'))
 app.disable('x-powered-by')
 app.use(express.json({ limit: '80kb' }))

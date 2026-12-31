@@ -10,7 +10,8 @@ const fallbackSchema = `CREATE TABLE IF NOT EXISTS plans (
 );`
 
 async function getStore() {
-  if (process.env.MONGODB_URI) return createMongoStore(process.env.MONGODB_URI)
+  const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI
+  if (mongoUri) return createMongoStore(mongoUri)
   return createSqliteStore(join(tmpdir(), 'wardwise-plans.sqlite'), fallbackSchema)
 }
 
