@@ -212,13 +212,14 @@ function App() {
     setView('Proposed')
     update((v) => ({ ...v, draft: plan }))
   }
-  function optimize(focus = 0) {
-    if (mode === 3 && stats.fuel > budget) {
+  function optimize(focus = 0, nextMode = mode) {
+    if (nextMode !== mode) setMode(nextMode)
+    if (nextMode === 3 && stats.fuel > budget) {
       go('allocation', focus || selected, 1)
       notify('Existing trips exceed the fuel limit. Choose a priority that allows reassignment.')
       return
     }
-    const plan = recommend(wards, draft, budget, mode, focus, before)
+    const plan = recommend(wards, draft, budget, nextMode, focus, before)
     const count = changes(draft, plan).length
     go('allocation', focus || stats.priority[0]?.id || selected, 1)
     setDraft(plan)

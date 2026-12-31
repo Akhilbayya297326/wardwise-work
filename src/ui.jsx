@@ -70,17 +70,23 @@ export function Dialog({ title, close, children, wide }) {
   )
 }
 export function Priority({ stats, open, all }) {
+  const [tab, setTab] = useState(0)
+  const items = tab === 0 ? stats.priority : stats.underused
   return (
     <section className="panel priority">
       <div className="panelHead">
-        <h2>Priority wards</h2>
-        <span className={'badge s' + (stats.priority.length ? 2 : 0)}>
-          <i />
-          {stats.priority.length} overloaded
-        </span>
+        <h2>{tab === 0 ? 'Priority wards' : 'Wasted resources'}</h2>
+        <div className="segmented">
+          <button aria-pressed={tab === 0} onClick={() => setTab(0)}>
+            Overloaded ({stats.priority.length})
+          </button>
+          <button aria-pressed={tab === 1} onClick={() => setTab(1)}>
+            Wasted ({stats.underused.length})
+          </button>
+        </div>
       </div>
       <div className="priorityList">
-        {stats.priority.slice(0, 5).map((w) => (
+        {items.slice(0, 5).map((w) => (
           <button key={w.id} onClick={() => open(w.id)} className="priorityRow">
             <span className="shapeBox" aria-hidden="true">
               <Shape row={w} mini />
@@ -90,13 +96,13 @@ export function Priority({ stats, open, all }) {
               <small>{w.name}</small>
             </span>
             <span className="twoLines amount">
-              <b>{tons(w.backlog)}</b>
-              <small>Backlog</small>
+              <b>{tab === 0 ? tons(w.backlog) : tons(w.wasted)}</b>
+              <small>{tab === 0 ? 'Backlog' : Math.round(w.util) + '% used · ' + money(w.wasteCost)}</small>
             </span>
             <ChevronRight size={17} />
           </button>
         ))}
-        {!stats.priority.length && (
+        {tab === 0 && !stats.priority.length && (
           <div className="allCovered">
             <CheckCircle2 />
             <h2>All 60 wards covered</h2>
@@ -104,15 +110,28 @@ export function Priority({ stats, open, all }) {
             <Facts
               items={[
                 ['Collection', tons(stats.collected)],
-                ['Spare capacity', tons(round(stats.capacity - stats.collected))],
+                ['Wasted capacity', tons(stats.wasted)],
               ]}
             />
           </div>
         )}
-        {stats.priority.length > 0 && stats.priority.length < 5 && (
+        {tab === 1 && !stats.underused.length && (
+          <div className="allCovered">
+            <CheckCircle2 />
+            <h2>No under-used wards</h2>
+            <p>All assigned trucks are operating at 65% utilization or higher.</p>
+            <Facts
+              items={[
+                ['Fleet utilization', round(stats.util) + '%'],
+                ['Idle capacity', tons(stats.wasted)],
+              ]}
+            />
+          </div>
+        )}
+        {items.length > 0 && items.length < 5 && (
           <div className="empty">
             <CheckCircle2 />
-            All other wards are covered.
+            {tab === 0 ? 'All other wards are covered.' : 'All other wards are well utilized.'}
           </div>
         )}
       </div>

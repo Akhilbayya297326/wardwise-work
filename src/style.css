@@ -2344,9 +2344,21 @@ dialog .panelHead {
 .assignedTrips .tripRow {
   padding: 8px 0 0;
   border: none;
+  gap: 8px;
 }
 .assignedTrips .tripRow .twoLines {
   font-size: 0.875rem;
+  min-width: 0;
+}
+.assignedTrips .tripRow .control {
+  margin-left: auto;
+  width: auto;
+  max-width: 136px;
+  min-height: 32px;
+  font-size: 0.8rem;
+}
+.assignedTrips .tripRow > :last-child {
+  margin-left: 0;
 }
 .assignedTrips .tripRow .square {
   background: var(--rose);
@@ -2359,7 +2371,8 @@ dialog .panelHead {
 }
 .tripFilter {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
   justify-content: space-between;
 }
 .tripFilter .control {

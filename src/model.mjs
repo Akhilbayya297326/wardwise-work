@@ -169,10 +169,15 @@ export function evaluate(wards, plan) {
   for (const w of rows) {
     w.backlog = round(Math.max(0, w.need - w.capacity))
     w.collected = round(w.need - w.backlog)
+    w.wasted = round(Math.max(0, w.capacity - w.collected))
+    w.wasteCost = w.capacity ? Math.round(w.total * (w.wasted / w.capacity)) : 0
     w.status = w.backlog > 0 ? 2 : w.need >= 0.82 * w.capacity ? 1 : 0
     w.util = w.capacity ? (w.collected / w.capacity) * 100 : 0
   }
   const priority = rows.filter((w) => w.backlog).sort((a, b) => b.backlog - a.backlog || a.id - b.id)
+  const underused = rows
+    .filter((w) => w.capacity > 0 && w.util < 65)
+    .sort((a, b) => b.wasted - a.wasted || a.id - b.id)
   const totals = {}
   for (const key of ['demand', 'opening', 'need', 'capacity', 'crew', 'backlog', 'collected'])
     totals[key] = round(sum(rows, (r) => r[key]))
@@ -183,6 +188,9 @@ export function evaluate(wards, plan) {
     rows,
     trips,
     priority,
+    underused,
+    wasted: round(Math.max(0, totals.capacity - totals.collected)),
+    wasteCost: sum(rows, (r) => r.wasteCost),
     util: totals.capacity ? (100 * totals.collected) / totals.capacity : 0,
     coverage: (100 * totals.collected) / totals.need,
     unit: totals.collected ? totals.total / totals.collected : null,
@@ -196,7 +204,7 @@ export function assign(plan, s, id) {
 export const objectives = [
   'Minimize backlog',
   'Highest demand first',
-  'Balance cost and coverage',
+  'Reduce cost and waste',
   'Use reserves only',
 ]
 // Every option includes the lost capacity at the donor, if applicable.
@@ -215,6 +223,7 @@ export function tripOptions(stats, plan, ward, budget) {
       return {
         ...route,
         donor,
+        spare: donor ? donor.wasted : 0,
         fuel,
         left,
         lost,
@@ -247,18 +256,18 @@ function search(wards, plan, budget, mode, focus) {
     if (!id) return 0
     const w = wards[id - 1],
       left = Math.max(0, w.need - c)
+    if (mode === 2) return left * (380 + (focus === id ? 100000 : 0)) + (c === 0 ? 50000 : 0)
     const score = 0.4 * w.opening + 0.3 * w.forecast + 0.2 * (1 - w.distance / 12) + 0.1 * w.extra
     return (
       left *
-        ((mode === 2 ? 420 : 25000) +
-          (mode === 1 ? w.need * 8000 : score * (mode === 2 ? 60 : 500)) +
-          (focus === id ? 100000 : 0)) +
+        (25000 + (mode === 1 ? w.need * 8000 : score * 500) + (focus === id ? 100000 : 0)) +
       (left > 0.001 ? 600 : 0) +
       (c === 0 ? 50000 : 0)
     )
   }
   let fuel = init.fuel
-  for (let step = 0; step < 120; step++) {
+  const maxSteps = mode === 2 ? 250 : 120
+  for (let step = 0; step < maxSteps; step++) {
     let best = 0.01,
       move = null
     const consider = (a, b, j) => {
@@ -288,7 +297,7 @@ function search(wards, plan, budget, mode, focus) {
     }
     for (let a = 0; a < size; a++) {
       for (let id = 0; id <= wards.length; id++) {
-        if (!id || caps[id] < wards[id - 1].need) consider(a, id)
+        if (!id || mode === 2 || caps[id] < wards[id - 1].need) consider(a, id)
       }
       for (let j = 0; j < a; j++) consider(a, jobs[j], j)
     }

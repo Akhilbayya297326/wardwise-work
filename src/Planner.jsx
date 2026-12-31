@@ -149,9 +149,12 @@ export function Comparison({ app, compact = false, print = false }) {
     ['Fuel spend', (v) => Math.round(v.fuel), money],
     ['Total cost', (v) => Math.round(v.total), money],
     ['Cost per ton', (v) => (v.unit == null ? null : Math.round(v.unit)), money],
+    ['Wasted capacity', (v) => v.wasted, tons],
+    ['Idle resource cost', (v) => v.wasteCost, money],
   ]
   const deltaT = round(current.backlog - stats.backlog),
-    deltaCost = Math.round(stats.total) - Math.round(current.total)
+    deltaCost = Math.round(stats.total) - Math.round(current.total),
+    deltaWaste = round(current.wasted - stats.wasted)
   const viewAll = expanded || print
   const improved = stats.rows.filter((w, i) => w.backlog < current.rows[i].backlog).length
   const worse = stats.rows.filter((w, i) => w.backlog > current.rows[i].backlog).length
@@ -174,8 +177,9 @@ export function Comparison({ app, compact = false, print = false }) {
           <p>
             {deltaCost === 0
               ? 'Same operating cost'
-              : money(Math.abs(deltaCost)) + (deltaCost > 0 ? ' more' : ' less') + ' in operating costs'}{' '}
-            · {moved.length} trip {moved.length === 1 ? 'change' : 'changes'}
+              : money(Math.abs(deltaCost)) + (deltaCost > 0 ? ' more in operating costs' : ' saved in operating costs')}
+            {deltaWaste > 0 ? ' · ' + tons(deltaWaste) + ' less wasted capacity' : ''} · {moved.length} trip{' '}
+            {moved.length === 1 ? 'change' : 'changes'}
           </p>
           {suggested && (
             <p className="proposalNote">
@@ -242,7 +246,7 @@ export function Comparison({ app, compact = false, print = false }) {
           </thead>
           <tbody>
             {metrics
-              .filter((m, i) => viewAll || [0, 1, 2, 8, 9, 10].includes(i))
+              .filter((m, i) => viewAll || [0, 1, 2, 8, 9, 10, 11].includes(i))
               .map(([name, get, fmt = (n) => n, better = -1]) => {
                 const a = get(current),
                   b = get(stats),
@@ -385,7 +389,7 @@ export function Controls({ app }) {
             [
               'Reduce waste left citywide',
               'Prioritize large loads',
-              'Avoid costly extra trips',
+              'Cut operational cost and wasted truck capacity',
               'Keep all assigned trips',
             ][mode]
           }
@@ -410,10 +414,15 @@ export function Controls({ app }) {
           {stats.fuel > state.budget ? 'over' : 'left'}
         </small>
       </label>
-      <button className="btn primary" onClick={() => optimize()}>
-        <Sparkles />
-        Optimize allocation
-      </button>
+      <div className="actions">
+        <button className="btn primary" onClick={() => optimize()}>
+          <Sparkles />
+          Optimize allocation
+        </button>
+        <button className="btn light" onClick={() => optimize(0, 2)}>
+          Reduce cost &amp; waste
+        </button>
+      </div>
     </section>
   )
 }
@@ -427,16 +436,52 @@ export function Assignment({ app }) {
   const all = tripOptions(stats, plan, selected, state.budget)
   const filter = shift > plan.shifts ? 0 : shift
   const matches = all.filter((r) => filter === 0 || r.shift === filter - 1)
-  const choices = matches.filter((r) => (source ? !!r.donor : !r.donor))
+  const choices = matches
+    .filter((r) => (source === 0 ? !r.donor : source === 1 ? !!r.donor && r.spare > 0 : !!r.donor))
+    .sort((a, b) =>
+      source === 1
+        ? Number(b.feasible) - Number(a.feasible) ||
+          (a.lost - (a.donor?.backlog || 0)) - (b.lost - (b.donor?.backlog || 0)) ||
+          b.spare - a.spare ||
+          b.net - a.net ||
+          a.s - b.s
+        : 0,
+    )
   const active = choices.find((r) => String(r.s) === choice) ?? choices[0]
   function change(s, id) {
     setDraft(assign(plan, s, id))
     setChoice('')
-    app.notify(id ? 'Draft updated for Ward ' + selected + '.' : 'Truck returned to reserve in the draft.')
+    app.notify(
+      id === selected
+        ? 'Draft updated for Ward ' + selected + '.'
+        : id
+          ? 'Truck moved to Ward ' + id + ' in the draft.'
+          : 'Truck returned to reserve in the draft.',
+    )
   }
+  const transferTargets = [
+    ...stats.rows
+      .filter((row) => row.id !== selected)
+      .sort((a, b) => b.backlog - a.backlog || a.id - b.id)
+      .map((row) => ({
+        value: row.id,
+        label:
+          'Ward ' +
+          row.id +
+          ' · ' +
+          row.name +
+          (row.backlog ? ' (' + tons(row.backlog) + ' left)' : ' (covered)'),
+      })),
+  ]
   const list = choices.map((r) => ({
     value: r.s,
-    label: r.t.id + ' · ' + r.t.cap + ' t · ' + shifts[r.shift] + (r.donor ? ' · Ward ' + r.donor.id : ''),
+    label:
+      r.t.id +
+      ' · ' +
+      r.t.cap +
+      ' t · ' +
+      shifts[r.shift] +
+      (r.donor ? ' · Ward ' + r.donor.id + (r.spare > 0 ? ' (' + tons(r.spare) + ' idle)' : '') : ''),
   }))
   return (
     <section className="panel assignment" id="assignment">
@@ -491,6 +536,12 @@ export function Assignment({ app }) {
                   {shifts[r.shift]} · {r.t.crew} crew · {money(r.total)}
                 </small>
               </div>
+              <Select
+                label={'Move ' + r.t.id + ' to another ward'}
+                value=""
+                options={[{ value: '', label: 'Move to…' }, ...transferTargets]}
+                onChange={(v) => v && change(r.s, +v)}
+              />
               <button
                 aria-label={'Remove ' + r.t.id + ' ' + shifts[r.shift]}
                 title="Return to reserve"
@@ -505,7 +556,7 @@ export function Assignment({ app }) {
         </details>
         <div className="tripFilter">
           <div className="segmented">
-            {['Reserve', 'Redirect'].map((name, i) => (
+            {['Reserve', 'Under-used', 'Redirect'].map((name, i) => (
               <button
                 key={name}
                 aria-pressed={source === i}
@@ -534,7 +585,8 @@ export function Assignment({ app }) {
               <div className="row">
                 Choose a truck{' '}
                 <small>
-                  {choices.length} {source ? 'assigned elsewhere' : 'in reserve'}
+                  {choices.length}{' '}
+                  {source === 0 ? 'in reserve' : source === 1 ? 'from under-used wards' : 'assigned elsewhere'}
                 </small>
               </div>
               <Select label="Choose truck and shift" value={active.s} options={list} onChange={setChoice} />
@@ -680,6 +732,7 @@ export function WardDetail({ app }) {
                 ['Carried in', tons(w.opening)],
                 ['Fleet capacity', tons(w.capacity)],
                 ['Backlog left', tons(w.backlog)],
+                ['Wasted capacity', w.wasted ? tons(w.wasted) + ' (~' + money(w.wasteCost) + ')' : '0 t'],
                 ['Operating cost', money(w.total)],
                 ['Forecast from 7 days', tons(w.forecast)],
               ]}

@@ -77,12 +77,14 @@ export function Metrics({ history, comparison, active }) {
       ],
     ],
     capacity: [
-      round(s.util) + '% utilized',
-      'Capacity adds the payload of every assigned trip. A surplus in one ward cannot clear a shortage elsewhere until a truck moves.',
+      round(s.util) + '% utilized · ' + tons(s.wasted) + ' idle',
+      'Capacity adds the payload of every assigned trip. Unused capacity in under-loaded wards wastes fuel and crew cost until trucks are right-sized or reassigned.',
       [
         ['Assigned trips', s.trips.length],
         ['Capacity', tons(s.capacity)],
         ['Projected collection', tons(s.collected)],
+        ['Wasted capacity', tons(s.wasted)],
+        ['Idle resource cost', money(s.wasteCost)],
       ],
     ],
     backlog: [
@@ -278,6 +280,12 @@ export function Costs({ stats, budget }) {
         <span>Fuel budget</span>
         <b className={stats.fuel > budget ? 'negative' : ''}>
           {money(stats.fuel)} / {money(budget)}
+        </b>
+      </div>
+      <div className="fuelFoot">
+        <span>Wasted capacity</span>
+        <b className={stats.wasted > 0 ? 'negative' : 'positive'}>
+          {tons(stats.wasted)} · ~{money(stats.wasteCost)} idle
         </b>
       </div>
     </section>
