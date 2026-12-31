@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { ChevronDown, X, Search, ChevronRight, CheckCircle2 } from 'lucide-react'
 import { statusNames, round } from './model.mjs'
 import { Shape } from './Map'
