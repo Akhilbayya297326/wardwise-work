@@ -18,6 +18,12 @@ Open [the local dashboard](http://127.0.0.1:4173/). For the compiled app run `np
 
 React and Vite render the dashboard. Node and Express provide the local API. Set the server environment variable `MONGODB_URI` to use MongoDB with the `wardwise.plans` collection. Never put the URI in browser code. A clean checkout runs without a separate database using Node's SQLite module in `data/plans.sqlite`. The Sites deployment runs the same React bundle and shared API handler with a Cloudflare Worker and D1. Its schema is in `drizzle/0000_plans.sql`.
 
+## Comparing schedules
+
+Before any edits, **Plan comparison** calculates an automatic proposal using the selected priority and fuel limit. **Use as draft** copies it into the planner for review. Manual assignments take precedence over this suggestion. When no alternative is available the table shows the current plan once and explains why.
+
+On **Analytics**, switch between **Current** and **Proposed** to update all charts. The cards include the other schedule’s values. Demand stays the same because the schedules serve the same waste load. After dispatch, **Previous** and **Current** compare the last two rosters against the same demand, including new reports. **Preview a new proposal** starts a fresh comparison. Earlier software versions did not save the replaced roster, so historical comparisons begin with the next dispatch. The CSV and printable report use the same schedules as the comparison.
+
 ## Planner workflow
 
 1. Open **Quick guide** for a walkthrough. Each KPI opens its calculation and 14-day trend. Select a map legend category to highlight the matching wards. Select it again to clear the filter. Switch the layer, search by number or area, or open one of the five highest-backlog wards. The ward view shows its outline, demand, seven-day mean, assigned workers and tools, trucks and simulated stops.

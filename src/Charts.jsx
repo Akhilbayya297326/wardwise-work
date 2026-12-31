@@ -61,9 +61,11 @@ function Spark({ data, id }) {
     </svg>
   )
 }
-export function Metrics({ history }) {
+export function Metrics({ history, comparison, active }) {
   const [detail, setDetail] = useState(null)
   const s = history.at(-1)
+  const other = comparison && (active === comparison.labels[0] ? comparison.b : comparison.a)
+  const otherLabel = comparison?.labels?.find((label) => label !== active)
   const descriptions = {
     demand: [
       tons(s.opening) + ' carried over',
@@ -115,7 +117,15 @@ export function Metrics({ history }) {
               className={'panel metric' + (key === 'backlog' && n > 0 ? ' red' : '')}
               key={key}
               onClick={() => setDetail(key)}
-              aria-label={title + ' · ' + (key === 'unit' ? money(n) : tons(n)) + ' · Show calculation'}
+              aria-label={
+                title +
+                ' · ' +
+                (key === 'unit' ? money(n) : tons(n)) +
+                (other
+                  ? ' · ' + otherLabel + ' ' + (key === 'unit' ? money(other[key]) : tons(other[key]))
+                  : '') +
+                ' · Show calculation'
+              }
             >
               <div className="metricTitle">
                 <span>
@@ -129,6 +139,14 @@ export function Metrics({ history }) {
                 {key !== 'unit' && <span>tons</span>}
               </div>
               <div className="delta">{descriptions[key][0]}</div>
+              {other && (
+                <div className="otherValue">
+                  {otherLabel}
+                  <strong>
+                    {other[key] === n ? 'Same' : key === 'unit' ? money(other[key]) : tons(other[key])}
+                  </strong>
+                </div>
+              )}
               {n != null && <Spark id={'line' + key} data={values} />}
             </button>
           )
@@ -349,7 +367,7 @@ export function MoreCharts({ stats, history, open }) {
               </button>
             ))
           ) : (
-            <p>All waste is covered by the proposed allocation.</p>
+            <p>All waste is covered by this allocation.</p>
           )}
         </div>
       </section>

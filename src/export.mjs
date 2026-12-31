@@ -1,6 +1,6 @@
 import { shifts, round, fuelRate } from './model.mjs'
 
-export function planCsv(stats, current) {
+export function planCsv(stats, current, labels = ['Current', 'Proposed'], distinct = true) {
   const header = [
     'Ward',
     'Simulated area',
@@ -48,6 +48,15 @@ export function planCsv(stats, current) {
     current.rows[i].collected,
     w.collected,
   ])
+  // Omit the duplicate columns when the optimizer has no different schedule.
+  const previousFields = new Set([5, 7, 10, 15, 17, 19])
+  const selected = header.flatMap((_, i) => (!distinct && previousFields.has(i) ? [] : [i]))
+  const titles = header.map((v) =>
+    v.replace(
+      /^(Current|Proposed) /,
+      (_, name) => (distinct ? labels[name === 'Current' ? 0 : 1] : 'Current') + ' ',
+    ),
+  )
   const cell = (v) => '"' + String(v).replaceAll('"', '""') + '"'
-  return '\ufeff' + [header, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')
+  return '\ufeff' + [titles, ...rows].map((r) => selected.map((i) => cell(r[i])).join(',')).join('\r\n')
 }

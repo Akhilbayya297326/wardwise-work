@@ -28,8 +28,9 @@ import {
 import {
   initial,
   makeWards,
-  evaluate,
   optimize as recommend,
+  comparePlans,
+  dispatchPlan,
   changes,
   shifts,
   today,
@@ -71,11 +72,11 @@ function route() {
     id: ward >= 1 && ward <= 60 && Number.isInteger(ward) ? ward : 24,
   }
 }
-function download(stats, current, date) {
+function download({ a:baseline, b:alternative, labels, distinct }, date) {
   const a = document.createElement('a')
   a.download = 'Wardwise-simulation-' + date + '.csv'
   a.href = URL.createObjectURL(
-    new Blob([planCsv(stats, current)], {
+    new Blob([planCsv(alternative, baseline, labels, distinct)], {
       type: 'text/csv;charset=utf-8',
     }),
   )
@@ -88,8 +89,9 @@ function App() {
     [selected, setSelected] = useState(route().id)
   const [dark, setDark] = useState(localStorage.getItem('theme') === 'dark'),
     [mode, setMode] = useState(0)
-  const [planTab, setPlanTab] = useState(0)
-  const [view, setView] = useState('Proposed')
+  const [planTab, setPlanTab] = useState(1)
+  const [view, setView] = useState('Current')
+  const [suggest, setSuggest] = useState(false)
   const [undo, setUndo] = useState(null)
   const [menu, setMenu] = useState(false),
     [modal, show] = useState(''),
@@ -105,19 +107,24 @@ function App() {
   const [state, update, sync] = useSession(date, notify)
   const { current: before, draft, reports, budget } = state
   const wards = useMemo(() => makeWards(date, reports), [date, reports])
-  const stats = useMemo(() => evaluate(wards, draft), [wards, draft])
-  const current = useMemo(() => evaluate(wards, before), [wards, before])
-  const changed = changes(before, draft).length > 0 || before.shifts !== draft.shifts
-  const preview =
-    changed && view === 'Current' && ['overview', 'analytics', 'wards', 'ward'].includes(page)
-      ? current
-      : stats
+  const comparison = useMemo(() => comparePlans(wards, state, mode, suggest), [wards, state, mode, suggest])
+  const { kind, labels, distinct } = comparison
+  const changed = kind === 'draft'
+  const current = kind === 'history' ? comparison.b : comparison.a
+  const stats = changed ? comparison.b : current
+  const comparing =
+    distinct &&
+    ['overview', 'analytics', 'wards', 'ward'].includes(page) &&
+    (changed || page === 'analytics' || view !== 'Current')
+  const activeView = comparing && labels.includes(view) ? view : 'Current'
+  const preview = activeView === 'Current' ? current : activeView === 'Previous' ? comparison.a : comparison.b
   const history = useHistory(date, preview)
   const canUndo = undo && undo.date === date && JSON.stringify(draft) === undo.after
   function undoEdit() {
     if (!canUndo) return
     update((v) => ({ ...v, draft: undo.before }))
     setUndo(null)
+    setView(changes(before, undo.before).length ? 'Proposed' : 'Current')
     notify('Last plan change undone.')
   }
   const snapshot = useRef()
@@ -129,8 +136,13 @@ function App() {
   }, [state, modal])
   useEffect(() => {
     setUndo(null)
-    setView('Proposed')
+    setView('Current')
+    setSuggest(false)
   }, [date])
+  useEffect(() => {
+    setSuggest(false)
+    setView('Current')
+  }, [state.sent])
   const w = stats.rows[selected - 1],
     alerts = reports.filter((r) => !r.closed)
   useEffect(() => {
@@ -161,7 +173,7 @@ function App() {
   function go(next, id = selected, tab = 0) {
     if (next === 'allocation') {
       setPlanTab(tab)
-      setView('Proposed')
+      setView(changed ? 'Proposed' : 'Current')
     }
     if (next === 'reports') setView('Current')
     setPage(next)
@@ -205,9 +217,9 @@ function App() {
       return
     }
     const plan = recommend(wards, draft, budget, mode, focus, before)
-    setDraft(plan)
     const count = changes(draft, plan).length
     go('allocation', focus || stats.priority[0]?.id || selected, 1)
+    setDraft(plan)
     if (window.matchMedia('(max-width:900px)').matches)
       requestAnimationFrame(() =>
         document.querySelector('.allocationWork')?.scrollIntoView({ block: 'start' }),
@@ -220,6 +232,7 @@ function App() {
   }
   const reset = () => {
     setDraft(before)
+    setView('Current')
     notify('Draft discarded. Current assignments restored.')
   }
   const share = () => {
@@ -233,6 +246,21 @@ function App() {
     setMenu(false)
   }
   const app = {
+    comparison,
+    viewComparison: (page) => {
+      setView(distinct ? labels[1] : 'Current')
+      go(page)
+    },
+    toggleSuggestion: () => {
+      setView('Current')
+      setSuggest(!suggest)
+    },
+    useSuggestion: () => {
+      if (kind !== 'suggestion') return
+      if (page !== 'allocation') go('allocation', selected, 1)
+      setDraft(comparison.right)
+      notify('Proposal copied to draft. Review it before dispatch.')
+    },
     state,
     stats,
     current,
@@ -243,7 +271,14 @@ function App() {
     open,
     allocate,
     mode,
-    setMode,
+    setMode: (next) => {
+      setMode(next)
+      setSuggest(true)
+    },
+    changeBudget: (budget) => {
+      setSuggest(true)
+      update((v) => ({ ...v, budget }))
+    },
     update,
     notify,
     changed,
@@ -307,7 +342,7 @@ function App() {
                 key={path}
                 className={(page === 'ward' || page === 'wards' ? 'overview' : page) === path ? 'active' : ''}
                 aria-current={page === path ? 'page' : undefined}
-                onClick={() => go(path, selected, path === 'allocation' && changed ? 1 : 0)}
+                onClick={() => go(path, selected, path === 'allocation' ? 1 : 0)}
               >
                 <Icon />
                 {label}
@@ -470,21 +505,32 @@ function App() {
             Offline. Edits are saved here while reconnection is pending.
           </div>
         )}
-        {changed && ['overview', 'analytics', 'wards', 'ward'].includes(page) && (
+        {comparing && (
           <div className="planSwitch">
             <div className="segmented">
-              {['Current', 'Proposed'].map((label) => (
-                <button key={label} aria-pressed={view === label} onClick={() => setView(label)}>
+              {labels.map((label) => (
+                <button key={label} aria-pressed={activeView === label} onClick={() => setView(label)}>
                   {label}
                 </button>
               ))}
             </div>
             <span>
-              {view === 'Current'
-                ? 'Showing the dispatched schedule.'
-                : 'Preview only. Workers still see the current plan.'}
+              {activeView === 'Previous'
+                ? 'Previous schedule with the same day’s demand.'
+                : activeView === 'Current'
+                  ? 'Showing the current worker assignments.'
+                  : changed
+                    ? 'Draft preview. Workers still see the current plan.'
+                    : 'Automatic proposal. Workers still see the current plan.'}
             </span>
-            {!['overview', 'wards'].includes(page) && (
+            {page === 'analytics' ? (
+              <button
+                className="textBtn"
+                onClick={() => document.querySelector('#comparison')?.scrollIntoView({ block: 'start' })}
+              >
+                Compare plans
+              </button>
+            ) : (
               <button className="textBtn" onClick={() => go('allocation', selected, 1)}>
                 Compare plans
               </button>
@@ -507,7 +553,13 @@ function App() {
         )}
         {sync === 'Loading' && <div className="wait">Opening session…</div>}
         <div className="stack" inert={sync === 'Loading'}>
-          {['overview', 'analytics'].includes(page) && <Metrics history={history} />}
+          {['overview', 'analytics'].includes(page) && (
+            <Metrics
+              history={history}
+              comparison={page === 'analytics' && distinct ? comparison : null}
+              active={activeView}
+            />
+          )}
           {page === 'overview' && (
             <div className="overviewGrid">
               <WardMap rows={preview.rows} open={open} />
@@ -640,7 +692,7 @@ function App() {
                   }
                   onClick={() => {
                     setUndo(null)
-                    update((v) => ({ ...v, current: v.draft, sent: Date.now() }))
+                    update((v) => dispatchPlan(v))
                     show('')
                     notify('Dispatch recorded. Check the save status before leaving.')
                   }}
@@ -738,11 +790,14 @@ function App() {
             )}
             {modal === 'export' && (
               <>
-                <p>Export {dateText(date)} with current and proposed figures for all 60 wards.</p>
+                <p>
+                  Export {dateText(date)} with {distinct ? labels.join(' and ') : 'current'} figures for all
+                  60 wards. {kind === 'suggestion' && 'The proposal is an automatic preview.'}
+                </p>
                 <button
                   className="btn primary"
                   onClick={() => {
-                    download(stats, current, date)
+                    download(comparison, date)
                     show('')
                   }}
                 >
@@ -812,12 +867,12 @@ function App() {
               <th>Demand</th>
               <th>Capacity</th>
               <th>Backlog</th>
-              <th>Proposed assignments</th>
+              <th>{distinct ? labels[1] : 'Current'} assignments</th>
               <th>Cost</th>
             </tr>
           </thead>
           <tbody>
-            {stats.rows.map((r) => (
+            {comparison.b.rows.map((r) => (
               <tr key={r.id}>
                 <td>
                   {r.id} · {r.name}

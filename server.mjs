@@ -1,38 +1,12 @@
 import express from 'express'
-import { mkdirSync, readFileSync } from 'node:fs'
-import { request, readSql, writeSql } from './api.mjs'
+import { readFileSync } from 'node:fs'
+import { request } from './api.mjs'
+import { createMongoStore, createSqliteStore } from './store.mjs'
 const app = express()
 const dev = process.argv.includes('--dev')
-if (process.env.MONGODB_URI) {
-  const { MongoClient } = await import('mongodb')
-  const client = await new MongoClient(process.env.MONGODB_URI).connect()
-  const plans = client.db('wardwise').collection('plans')
-  app.locals.store = {
-    read: (id) => plans.findOne({ _id: id }),
-    async write(id, payload, revision) {
-      try {
-        const doc = await plans.findOneAndUpdate(
-          { _id: id, revision },
-          { $set: { payload }, $inc: { revision: 1 } },
-          { upsert: revision === 0, returnDocument: 'after' },
-        )
-        return doc?.revision
-      } catch (e) {
-        if (e.code !== 11000) throw e
-      }
-    },
-  }
-} else {
-  const { DatabaseSync } = await import('node:sqlite')
-  mkdirSync('data', { recursive: true })
-  const db = new DatabaseSync('data/plans.sqlite')
-  if (!db.prepare("SELECT name FROM sqlite_master WHERE name='plans'").get())
-    db.exec(readFileSync('drizzle/0000_plans.sql', 'utf8'))
-  app.locals.store = {
-    read: (id) => db.prepare(readSql).get(id),
-    write: (id, payload, revision) => db.prepare(writeSql).get(id, payload, revision)?.revision,
-  }
-}
+app.locals.store = process.env.MONGODB_URI
+  ? await createMongoStore(process.env.MONGODB_URI)
+  : await createSqliteStore('data/plans.sqlite', readFileSync('drizzle/0000_plans.sql', 'utf8'))
 app.disable('x-powered-by')
 app.use(express.json({ limit: '80kb' }))
 app.all('/api/plan/:key', async (req, res) => {

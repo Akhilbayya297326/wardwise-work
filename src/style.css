@@ -3040,3 +3040,43 @@ dialog .panelHead {
     font-size: 0.72rem;
   }
 }
+
+.otherValue {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 10px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.otherValue strong {
+  color: var(--ink);
+  font-weight: 610;
+}
+.metric:has(.otherValue) .spark {
+  bottom: 83px;
+}
+.comparison {
+  scroll-margin-top: 14px;
+}
+.impact .proposalNote {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+@media (max-width: 900px) {
+  .comparison {
+    scroll-margin-top: 64px;
+  }
+}
+@media (max-width: 730px) {
+  .metric:has(.otherValue) .spark {
+    display: none;
+  }
+  .otherValue {
+    font-size: 0.75rem;
+  }
+}

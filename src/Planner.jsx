@@ -19,7 +19,6 @@ import {
 } from 'lucide-react'
 import {
   assign,
-  changes,
   shifts,
   hours,
   N,
@@ -125,7 +124,17 @@ export function Directory({ app, allocation = false }) {
 }
 export function Comparison({ app, compact = false, print = false }) {
   const [expanded, setExpanded] = useState(false)
-  const { stats, current, state, changed, apply, reset } = app
+  const { state, changed, apply, reset } = app
+  const { kind, labels, distinct, a: current, b: stats, moves: moved } = app.comparison
+  const suggested = kind === 'suggestion'
+  const historical = kind === 'history'
+  const badge = {
+    suggestion: 'Auto proposal',
+    draft: 'Draft',
+    history: 'Last dispatch',
+    same: 'Current plan',
+    locked: 'Over budget',
+  }[kind]
   const metrics = [
     ['Backlog', (v) => v.backlog, tons],
     ['Overloaded wards', (v) => v.priority.length],
@@ -139,7 +148,6 @@ export function Comparison({ app, compact = false, print = false }) {
     ['Total cost', (v) => Math.round(v.total), money],
     ['Cost per ton', (v) => (v.unit == null ? null : Math.round(v.unit)), money],
   ]
-  const moved = changes(state.current, state.draft)
   const deltaT = round(current.backlog - stats.backlog),
     deltaCost = Math.round(stats.total) - Math.round(current.total)
   const viewAll = expanded || print
@@ -150,54 +158,66 @@ export function Comparison({ app, compact = false, print = false }) {
     <section className="panel comparison" id={print ? undefined : 'comparison'}>
       <div className="panelHead">
         <h2>Plan comparison</h2>
-        <span className={'badge ' + (changed ? 's0' : 's1')}>{changed ? 'Draft' : 'Current plan'}</span>
+        <span className={'badge ' + (changed || suggested ? 's0' : 's1')}>{badge}</span>
       </div>
-      {!print && !compact && (
+      {!print && distinct && (
         <div className="impact" aria-live="polite">
           <div className={'impactHeadline' + (deltaT < 0 ? ' negative' : '')}>
-            {changed
-              ? deltaT > 0
-                ? tons(deltaT) + ' less backlog'
-                : deltaT < 0
-                  ? tons(-deltaT) + ' more backlog'
-                  : 'Backlog unchanged'
-              : 'Preview an allocation'}
+            {deltaT > 0
+              ? tons(deltaT) + ' less backlog'
+              : deltaT < 0
+                ? tons(-deltaT) + ' more backlog'
+                : 'Backlog unchanged'}
           </div>
-          {changed ? (
-            <p>
-              {deltaCost === 0
-                ? 'Same operating cost'
-                : money(Math.abs(deltaCost)) +
-                  (deltaCost > 0 ? ' more' : ' less') +
-                  ' in operating costs'}{' '}
-              · {moved.length} trip {moved.length === 1 ? 'change' : 'changes'}
-            </p>
-          ) : (
-            <p>
-              Choose a trip or optimize the fleet. Workers keep their current assignments until you dispatch.
+          <p>
+            {deltaCost === 0
+              ? 'Same operating cost'
+              : money(Math.abs(deltaCost)) + (deltaCost > 0 ? ' more' : ' less') + ' in operating costs'}{' '}
+            · {moved.length} trip {moved.length === 1 ? 'change' : 'changes'}
+          </p>
+          {suggested && (
+            <p className="proposalNote">
+              {objectives[app.mode]} · Preview only. The roster stays unchanged until dispatch.
             </p>
           )}
-          {changed && (
-            <div className="loadViz">
-              {[
-                [current, 'Current'],
-                [stats, 'Proposed'],
-              ].map(([plan, label]) => (
-                <div key={label}>
-                  <span>{label}</span>
-                  <div>
-                    <i style={{ width: plan.coverage + '%' }} />
-                  </div>
-                  <b>{round(plan.coverage)}% covered</b>
+          {historical && (
+            <p className="proposalNote">
+              Both schedules use the same demand, including the latest field reports.
+            </p>
+          )}
+          <div className="loadViz">
+            {[
+              [current, labels[0]],
+              [stats, labels[1]],
+            ].map(([plan, label]) => (
+              <div key={label}>
+                <span>{label}</span>
+                <div>
+                  <i style={{ width: plan.coverage + '%' }} />
                 </div>
-              ))}
-            </div>
-          )}
-          {changed && worse > 0 && (
+                <b>{round(plan.coverage)}% covered</b>
+              </div>
+            ))}
+          </div>
+          {worse > 0 && (
             <p className="negative">
               {worse} {worse === 1 ? 'ward has' : 'wards have'} more waste left. {improved} improved.
             </p>
           )}
+        </div>
+      )}
+      {!distinct && (
+        <div className="impact">
+          <b>
+            {kind === 'locked'
+              ? 'Existing trips exceed the fuel limit'
+              : 'No alternative found with these settings'}
+          </b>
+          <p>
+            {kind === 'locked'
+              ? 'Raise the limit or allow reassignment to see a proposal.'
+              : 'Adjust the fuel limit, choose another priority or assign a truck manually.'}
+          </p>
         </div>
       )}
       <div className="scrollTable">
@@ -205,9 +225,13 @@ export function Comparison({ app, compact = false, print = false }) {
           <thead>
             <tr>
               <th>Metric</th>
-              <th>Current</th>
-              <th>Proposed</th>
-              <th>Change</th>
+              <th>{labels[0]}</th>
+              {distinct && (
+                <>
+                  <th>{labels[1]}</th>
+                  <th>Change</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -221,17 +245,21 @@ export function Comparison({ app, compact = false, print = false }) {
                   <tr key={name}>
                     <td>{name}</td>
                     <td>{fmt(a)}</td>
-                    <td>
-                      <b>{fmt(b)}</b>
-                    </td>
-                    <td className={delta ? (delta * better > 0 ? 'positive' : 'negative') : ''}>
-                      {delta
-                        ? (delta > 0 ? '+' : '−') +
-                          (name === 'Coverage' || name === 'Fleet utilization'
-                            ? Math.abs(delta) + ' pp'
-                            : fmt(Math.abs(delta)))
-                        : '—'}
-                    </td>
+                    {distinct && (
+                      <>
+                        <td>
+                          <b>{fmt(b)}</b>
+                        </td>
+                        <td className={delta ? (delta * better > 0 ? 'positive' : 'negative') : ''}>
+                          {delta
+                            ? (delta > 0 ? '+' : '−') +
+                              (name === 'Coverage' || name === 'Fleet utilization'
+                                ? Math.abs(delta) + ' pp'
+                                : fmt(Math.abs(delta)))
+                            : '—'}
+                        </td>
+                      </>
+                    )}
                   </tr>
                 )
               })}
@@ -244,7 +272,7 @@ export function Comparison({ app, compact = false, print = false }) {
           <ChevronDown size={16} />
         </button>
       )}
-      {blocked && (
+      {blocked && kind !== 'locked' && (
         <div className="warning">
           <TriangleAlert size={17} />
           {!stats.trips.length
@@ -266,7 +294,24 @@ export function Comparison({ app, compact = false, print = false }) {
           </button>
         </div>
       )}
-      {compact && (
+      {!print && suggested && (
+        <div className="padded actions">
+          <button
+            className="btn primary block"
+            disabled={app.sync === 'Loading' || blocked}
+            onClick={app.useSuggestion}
+          >
+            <Sparkles />
+            Use as draft
+          </button>
+        </div>
+      )}
+      {!print && !changed && state.previous && (
+        <button className="detailsBtn" onClick={app.toggleSuggestion}>
+          {historical ? 'Preview a new proposal' : 'View last dispatch'}
+        </button>
+      )}
+      {compact && !suggested && (
         <div className="padded actions">
           <button className="btn light block" onClick={() => app.allocate(app.selected)}>
             Review allocation
@@ -294,7 +339,7 @@ export function Comparison({ app, compact = false, print = false }) {
   )
 }
 export function Controls({ app }) {
-  const { state, stats, update, mode, setMode, optimize, setDraft, info } = app
+  const { state, stats, mode, setMode, optimize, setDraft, info } = app
   return (
     <section className="panel settingsPanel">
       <div className="field">
@@ -340,7 +385,7 @@ export function Controls({ app }) {
           value={state.budget}
           aria-label="Daily fuel budget"
           aria-valuetext={money(state.budget)}
-          onChange={(e) => update((v) => ({ ...v, budget: +e.target.value }))}
+          onChange={(e) => app.changeBudget(+e.target.value)}
         />
         <small className={stats.fuel > state.budget ? 'negative' : ''}>
           {money(stats.fuel)} planned · {money(Math.abs(stats.fuel - state.budget))}{' '}
@@ -542,10 +587,10 @@ export function Allocation({ app }) {
         <div className="reviewSide">
           <Comparison app={app} />
           <div className="planLinks">
-            <button className="textBtn" onClick={() => app.go('overview')}>
+            <button className="textBtn" onClick={() => app.viewComparison('overview')}>
               View on map
             </button>
-            <button className="textBtn" onClick={() => app.go('analytics')}>
+            <button className="textBtn" onClick={() => app.viewComparison('analytics')}>
               View analytics
             </button>
           </div>

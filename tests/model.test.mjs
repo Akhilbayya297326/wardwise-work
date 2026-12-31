@@ -238,3 +238,97 @@ test('CSV includes all 60 wards and matches the city and ward comparisons', () =
   renamed.rows[23].name = 'Market, "east"'
   assert.ok(planCsv(renamed, base).includes('"Market, ""east"""'))
 })
+
+import { comparePlans, dispatchPlan } from '../src/model.mjs'
+test('a clean day compares a genuine proposal without editing worker assignments', () => {
+  const state = initial(),
+    before = structuredClone(state)
+  const c = comparePlans(wards, state)
+  assert.equal(c.kind, 'suggestion')
+  assert.equal(c.distinct, true)
+  assert.deepEqual(c.labels, ['Current', 'Proposed'])
+  assert.equal(c.a.backlog, 30.4)
+  assert.equal(c.b.backlog, 0)
+  assert.equal(c.b.coverage, 100)
+  assert.equal(c.moves.length, 48)
+  assert.deepEqual(c.right, optimize(wards, original, state.budget))
+  assert.deepEqual(state, before)
+  assert.equal(comparePlans(wards, { ...state, budget: 21000 }).b.backlog, 7.9)
+  assert.equal(comparePlans(wards, state, 3).moves.length, 12)
+})
+test('a manual draft supersedes the automatic proposal, dispatch preserves the comparison', () => {
+  const draft = assign(original, 63, 24)
+  const s = { ...initial(), draft }
+  const c = comparePlans(wards, s)
+  assert.equal(c.kind, 'draft')
+  assert.equal(c.b.backlog, 25.3)
+  const sent = JSON.parse(JSON.stringify(dispatchPlan(s, 123)))
+  assert.ok(validState(sent))
+  assert.equal(validState({ ...sent, previous: {} }), false)
+  const h = comparePlans(wards, sent)
+  assert.equal(h.kind, 'history')
+  assert.deepEqual(h.labels, ['Previous', 'Current'])
+  assert.deepEqual(h.moves, c.moves)
+  assert.equal(h.b.backlog, 25.3)
+  assert.equal(h.a.backlog, 30.4)
+  const reportDay = comparePlans(makeWards(day, [report]), sent)
+  assert.equal(reportDay.a.demand, reportDay.b.demand)
+  assert.equal(reportDay.a.rows[23].backlog, 8.1)
+  assert.equal(reportDay.b.rows[23].backlog, 0.1)
+  const csv = planCsv(h.b, h.a, h.labels, h.distinct).split('\r\n')
+  assert.match(csv[0], /"Previous backlog \(t\)","Current backlog \(t\)"/)
+  assert.ok(!csv[0].includes('Proposed'))
+  const next = comparePlans(wards, sent, 0, true)
+  assert.equal(next.kind, 'suggestion')
+  assert.equal(next.a.backlog, 25.3)
+  assert.equal(next.b.backlog, 0)
+  const latest = dispatchPlan({ ...sent, draft: next.right }, 234)
+  assert.deepEqual(latest.previous, sent.current)
+  assert.equal(comparePlans(wards, latest).b.backlog, 0)
+})
+test('a locked budget or no available reserve has a single current column', () => {
+  const locked = comparePlans(wards, { ...initial(), budget: 10000 }, 3)
+  assert.equal(locked.kind, 'locked')
+  const full = optimize(wards, original, 32000, 3)
+  const same = comparePlans(wards, { ...initial(), current: full, draft: full }, 3)
+  assert.equal(same.kind, 'same')
+  for (const c of [locked, same]) {
+    assert.equal(c.distinct, false)
+    const titles = planCsv(c.b, c.a, c.labels, c.distinct).split('\r\n')[0]
+    assert.equal(titles.includes('Proposed'), false)
+    assert.equal(titles.match(/Current backlog/g).length, 1)
+  }
+})
+test('vercel serverless handler round-trip and validation', async () => {
+  const { default: handler } = await import('../api/plan/[key].js')
+  const makeRes = () => {
+    const res = { headers: {}, statusCode: 200, body: null }
+    res.setHeader = (k, v) => (res.headers[k] = v)
+    res.status = (code) => {
+      res.statusCode = code
+      return res
+    }
+    res.json = (data) => {
+      res.body = data
+      return res
+    }
+    return res
+  }
+  const key = crypto.randomUUID() + '_' + day
+  const state = initial()
+  const bad = await handler({ method: 'GET', query: { key: 'bad-key' } }, makeRes())
+  assert.equal(bad.statusCode, 400)
+  const empty = await handler({ method: 'GET', query: { key } }, makeRes())
+  assert.equal(empty.statusCode, 200)
+  assert.equal(empty.body.revision, 0)
+  assert.equal(empty.body.state, null)
+  const put1 = await handler({ method: 'PUT', query: { key }, body: { revision: 0, state } }, makeRes())
+  assert.equal(put1.statusCode, 200)
+  assert.equal(put1.body.revision, 1)
+  const conflict = await handler({ method: 'PUT', query: { key }, body: { revision: 0, state } }, makeRes())
+  assert.equal(conflict.statusCode, 409)
+  const get1 = await handler({ method: 'GET', query: { key } }, makeRes())
+  assert.equal(get1.statusCode, 200)
+  assert.equal(get1.body.revision, 1)
+  assert.deepEqual(get1.body.state, state)
+})

@@ -362,6 +362,44 @@ export function changes(a, b) {
     }))
     .filter((r) => r.from !== r.to)
 }
+// Both schedules are evaluated against the same demand, including new field reports.
+export function comparePlans(wards, state, mode = 0, requestSuggestion = false) {
+  const { current, draft, previous, budget } = state
+  const edited = changes(current, draft).length > 0 || current.shifts !== draft.shifts
+  let kind = 'draft',
+    left = current,
+    right = draft
+  if (!edited) {
+    if (previous && !requestSuggestion) {
+      kind = 'history'
+      left = previous
+      right = current
+    } else {
+      const locked = mode === 3 && evaluate(wards, current).fuel > budget
+      right = locked ? current : optimize(wards, current, budget, mode, 0, current)
+      kind = locked ? 'locked' : changes(current, right).length ? 'suggestion' : 'same'
+    }
+  }
+  const moves = changes(left, right)
+  const a = evaluate(wards, left)
+  const b = evaluate(wards, right)
+  const labels = kind === 'history' ? ['Previous', 'Current'] : ['Current', 'Proposed']
+  return {
+    kind,
+    left,
+    right,
+    a,
+    b,
+    labels,
+    moves,
+    distinct: moves.length > 0 || left.shifts !== right.shifts,
+  }
+}
+
+export function dispatchPlan(state, time = Date.now()) {
+  return { ...state, previous: state.current, current: state.draft, sent: time }
+}
+
 export function validState(v) {
   const int = (a, min, max) => Number.isInteger(a) && a >= min && a <= max
   const validPlan = (p) =>
@@ -374,6 +412,7 @@ export function validState(v) {
     !!v &&
     validPlan(v.current) &&
     validPlan(v.draft) &&
+    (v.previous === undefined || validPlan(v.previous)) &&
     int(v.budget, 0, 100000) &&
     Array.isArray(v.reports) &&
     v.reports.length <= 80 &&
