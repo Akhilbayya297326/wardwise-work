@@ -240,10 +240,17 @@ test('CSV includes all 60 wards and matches the city and ward comparisons', () =
 })
 
 import { comparePlans, dispatchPlan } from '../src/model.mjs'
-test('a clean day compares a genuine proposal without editing worker assignments', () => {
+test('a clean day hides the proposed solution until requested, then compares without editing worker assignments', () => {
   const state = initial(),
     before = structuredClone(state)
-  const c = comparePlans(wards, state)
+  const hidden = comparePlans(wards, state)
+  assert.equal(hidden.kind, 'same')
+  assert.equal(hidden.distinct, false)
+  assert.equal(hidden.a.backlog, 30.4)
+  assert.equal(hidden.b.backlog, 30.4)
+  assert.equal(hidden.moves.length, 0)
+
+  const c = comparePlans(wards, state, 0, true)
   assert.equal(c.kind, 'suggestion')
   assert.equal(c.distinct, true)
   assert.deepEqual(c.labels, ['Current', 'Proposed'])
@@ -253,8 +260,8 @@ test('a clean day compares a genuine proposal without editing worker assignments
   assert.equal(c.moves.length, 48)
   assert.deepEqual(c.right, optimize(wards, original, state.budget))
   assert.deepEqual(state, before)
-  assert.equal(comparePlans(wards, { ...state, budget: 21000 }).b.backlog, 7.9)
-  assert.equal(comparePlans(wards, state, 3).moves.length, 12)
+  assert.equal(comparePlans(wards, { ...state, budget: 21000 }, 0, true).b.backlog, 7.9)
+  assert.equal(comparePlans(wards, state, 3, true).moves.length, 12)
 })
 test('a manual draft supersedes the automatic proposal, dispatch preserves the comparison', () => {
   const draft = assign(original, 63, 24)
@@ -287,7 +294,7 @@ test('a manual draft supersedes the automatic proposal, dispatch preserves the c
   assert.equal(comparePlans(wards, latest).b.backlog, 0)
 })
 test('a locked budget or no available reserve has a single current column', () => {
-  const locked = comparePlans(wards, { ...initial(), budget: 10000 }, 3)
+  const locked = comparePlans(wards, { ...initial(), budget: 10000 }, 3, true)
   assert.equal(locked.kind, 'locked')
   const full = optimize(wards, original, 32000, 3)
   const same = comparePlans(wards, { ...initial(), current: full, draft: full }, 3)

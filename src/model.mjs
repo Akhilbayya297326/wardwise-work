@@ -370,14 +370,18 @@ export function comparePlans(wards, state, mode = 0, requestSuggestion = false) 
     left = current,
     right = draft
   if (!edited) {
-    if (previous && !requestSuggestion) {
+    if (requestSuggestion) {
+      const locked = mode === 3 && evaluate(wards, current).fuel > budget
+      right = locked ? current : optimize(wards, current, budget, mode, 0, current)
+      kind = locked ? 'locked' : changes(current, right).length ? 'suggestion' : 'same'
+    } else if (previous) {
       kind = 'history'
       left = previous
       right = current
     } else {
-      const locked = mode === 3 && evaluate(wards, current).fuel > budget
-      right = locked ? current : optimize(wards, current, budget, mode, 0, current)
-      kind = locked ? 'locked' : changes(current, right).length ? 'suggestion' : 'same'
+      kind = 'same'
+      left = current
+      right = current
     }
   }
   const moves = changes(left, right)

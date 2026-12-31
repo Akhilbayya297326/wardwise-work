@@ -20,9 +20,9 @@ React and Vite render the dashboard. Node and Express provide the local API. Set
 
 ## Comparing schedules
 
-Before any edits, **Plan comparison** calculates an automatic proposal using the selected priority and fuel limit. **Use as draft** copies it into the planner for review. Manual assignments take precedence over this suggestion. When no alternative is available the table shows the current plan once and explains why.
+By default, **Plan comparison** and the dashboard show only the **Current** plan. Click **Show proposed solution** to preview an optimization using the selected priority and fuel limit (or **Hide proposed solution** to return to the current view), and click **Use as draft** to copy it into the planner for review. **Optimize allocation** updates the draft directly. Manual assignments take precedence over any preview. When no alternative is available the table shows the current plan once and explains why.
 
-On **Analytics**, switch between **Current** and **Proposed** to update all charts. The cards include the other schedule’s values. Demand stays the same because the schedules serve the same waste load. After dispatch, **Previous** and **Current** compare the last two rosters against the same demand, including new reports. **Preview a new proposal** starts a fresh comparison. Earlier software versions did not save the replaced roster, so historical comparisons begin with the next dispatch. The CSV and printable report use the same schedules as the comparison.
+On **Analytics**, toggle **Show proposed solution** (or edit a draft) to switch between **Current** and **Proposed** across all charts. The cards include the other schedule’s values. Demand stays the same because the schedules serve the same waste load. After dispatch, **Previous** and **Current** compare the last two rosters against the same demand, including new reports. **Show proposed solution** starts a fresh proposal preview. Earlier software versions did not save the replaced roster, so historical comparisons begin with the next dispatch. The CSV and printable report use the same schedules as the comparison.
 
 ## Planner workflow
 

@@ -16,6 +16,8 @@ import {
   ChevronRight,
   TriangleAlert,
   Send,
+  Eye,
+  EyeOff,
 } from 'lucide-react'
 import {
   assign,
@@ -209,14 +211,18 @@ export function Comparison({ app, compact = false, print = false }) {
       {!distinct && (
         <div className="impact">
           <b>
-            {kind === 'locked'
-              ? 'Existing trips exceed the fuel limit'
-              : 'No alternative found with these settings'}
+            {!changed && !app.suggest && !historical
+              ? 'Showing current plan'
+              : kind === 'locked'
+                ? 'Existing trips exceed the fuel limit'
+                : 'No alternative found with these settings'}
           </b>
           <p>
-            {kind === 'locked'
-              ? 'Raise the limit or allow reassignment to see a proposal.'
-              : 'Adjust the fuel limit, choose another priority or assign a truck manually.'}
+            {!changed && !app.suggest && !historical
+              ? 'Click Show proposed solution to preview optimization, or click Optimize allocation to update the draft.'
+              : kind === 'locked'
+                ? 'Raise the limit or allow reassignment to see a proposal.'
+                : 'Adjust the fuel limit, choose another priority or assign a truck manually.'}
           </p>
         </div>
       )}
@@ -306,10 +312,22 @@ export function Comparison({ app, compact = false, print = false }) {
           </button>
         </div>
       )}
-      {!print && !changed && state.previous && (
-        <button className="detailsBtn" onClick={app.toggleSuggestion}>
-          {historical ? 'Preview a new proposal' : 'View last dispatch'}
-        </button>
+      {!print && !changed && (
+        <div className="padded actions">
+          <button
+            className="btn light block"
+            aria-pressed={app.suggest}
+            disabled={app.sync === 'Loading'}
+            onClick={app.toggleSuggestion}
+          >
+            {app.suggest ? <EyeOff /> : <Eye />}
+            {app.suggest
+              ? state.previous
+                ? 'Hide proposed solution (view last dispatch)'
+                : 'Hide proposed solution'
+              : 'Show proposed solution'}
+          </button>
+        </div>
       )}
       {compact && !suggested && (
         <div className="padded actions">

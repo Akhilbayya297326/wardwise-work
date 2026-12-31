@@ -24,6 +24,8 @@ import {
   Undo2,
   CircleHelp,
   Copy,
+  Eye,
+  EyeOff,
 } from 'lucide-react'
 import {
   initial,
@@ -231,6 +233,7 @@ function App() {
     )
   }
   const reset = () => {
+    setSuggest(false)
     setDraft(before)
     setView('Current')
     notify('Draft discarded. Current assignments restored.')
@@ -247,13 +250,15 @@ function App() {
   }
   const app = {
     comparison,
+    suggest,
     viewComparison: (page) => {
       setView(distinct ? labels[1] : 'Current')
       go(page)
     },
     toggleSuggestion: () => {
-      setView('Current')
-      setSuggest(!suggest)
+      const next = !suggest
+      setSuggest(next)
+      setView(next ? 'Proposed' : 'Current')
     },
     useSuggestion: () => {
       if (kind !== 'suggestion') return
@@ -485,10 +490,34 @@ function App() {
                 Review draft
               </button>
             ) : page === 'overview' || page === 'wards' ? (
-              <button className="btn primary" disabled={sync === 'Loading'} onClick={() => optimize()}>
-                <Sparkles />
-                Optimize allocation
-              </button>
+              <>
+                <button
+                  className="btn light"
+                  aria-pressed={suggest}
+                  disabled={sync === 'Loading'}
+                  onClick={app.toggleSuggestion}
+                >
+                  {suggest ? <EyeOff /> : <Eye />}
+                  {suggest ? 'Hide proposed solution' : 'Show proposed solution'}
+                </button>
+                <button className="btn primary" disabled={sync === 'Loading'} onClick={() => optimize()}>
+                  <Sparkles />
+                  Optimize allocation
+                </button>
+              </>
+            ) : page === 'analytics' && !changed ? (
+              <>
+                <button
+                  className="btn light"
+                  aria-pressed={suggest}
+                  disabled={sync === 'Loading'}
+                  onClick={app.toggleSuggestion}
+                >
+                  {suggest ? <EyeOff /> : <Eye />}
+                  {suggest ? 'Hide proposed solution' : 'Show proposed solution'}
+                </button>
+                {exportBtn}
+              </>
             ) : page === 'reports' ? (
               <button className="btn primary" onClick={share}>
                 <Share2 />
