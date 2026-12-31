@@ -1,0 +1,302 @@
+// All quantities and assignments are illustrative. A slot is one truck on one shift.
+export const places = [
+  'K.L. Puram',
+  'V.T. Agraharam',
+  'Dasannapeta',
+  'Ring Road',
+  'Phool Bagh',
+  'Vuda Colony',
+  'Dharmapuri',
+  'Babametta',
+  'Fort Junction',
+  'Three Lamps',
+  'Maharajupeta',
+  'Ganta Stambham',
+  'Clock Tower',
+  'P.W. Market',
+  'Kota Junction',
+  'Kotha Peta',
+  'Gajularega',
+  'Gollaveedhi',
+  'Pattabhi Road',
+  'Main Market',
+  'M.G. Road',
+  'Nawabpeta',
+  'Balaji Market',
+  'Rythu Bazaar',
+  'Kummari Veedhi',
+  'Monda Street',
+  'Chinna Veedhi',
+  'Pedda Veedhi',
+  'Kaspa',
+  'Railway Station',
+  'Ranjani Road',
+  'Bogguladhaba',
+  'Balaji Nagar',
+  'Cantonment',
+  'Collectorate',
+  'Jonnavalasa',
+  'Vizianagaram South',
+  'RTC Complex',
+  'Mayuri Junction',
+  'Lower Tank Bund',
+  'Srinivasa Nagar',
+  'Ayodhya Nagar',
+  'Chintalavalasa',
+  'Kothavalasa',
+  'NCS Road',
+  'Railway Colony',
+  'Gandhi Nagar',
+  'Ayyannapeta',
+  'Ashok Nagar',
+  'Kondakarakam',
+  'Sai Nagar',
+  'Jammu',
+  'Pradeep Nagar',
+  'Sujatha Nagar',
+  'Nellimarla Road',
+  'Venkateswara Colony',
+  'Kusumagajapathi Nagar',
+  'B.C. Colony',
+  'Denkada Road',
+  'Kanapaka',
+]
+export const shifts = ['Morning', 'Afternoon', 'Night']
+export const hours = ['06:00 – 12:00', '12:00 – 18:00', '18:00 – 00:00']
+export const types = [
+  { name: 'Mini tipper', cap: 3, kmL: 6.5, crew: 2, service: 4 },
+  { name: 'Tipper', cap: 5, kmL: 5, crew: 3, service: 6 },
+  { name: 'Compactor', cap: 8, kmL: 3.8, crew: 4, service: 8 },
+  { name: 'Heavy compactor', cap: 12, kmL: 3, crew: 5, service: 11 },
+]
+export const fleet = Array.from({ length: 36 }, (_, i) => ({
+  ...types[[1, 0, 1, 2, 0, 1, 2, 0, 1, 3, 0, 1][i % 12]],
+  id: 'VZM-' + String(i + 1).padStart(2, '0'),
+}))
+export const N = fleet.length
+export const truckAt = (s) => fleet[s % N]
+export const shiftOf = (s) => Math.floor(s / N)
+export const slots = Array.from({ length: N * 3 }, (_, s) => s)
+export const fuelRate = 94
+const single = Array.from({ length: 60 }, (_, i) => ((i * 17 + 8) % 60) + 1)
+export const original = { shifts: 2, jobs: slots.map((s) => single[s] || 0) }
+export const initial = () => ({ current: original, draft: original, budget: 32000, reports: [], sent: null })
+export const round = (n) => Math.round(n * 10) / 10
+export const sum = (list, fn) => list.reduce((a, b) => a + fn(b), 0)
+export const today = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10)
+export const offset = (date, d) => new Date(Date.parse(date) + 86400000 * d).toISOString().slice(0, 10)
+const random = (n) => {
+  const v = Math.sin(n * 76.329 + 41.1) * 4611.31
+  return v - Math.floor(v)
+}
+const busy = {
+  3: 2.3,
+  7: 1.3,
+  12: 2,
+  17: 1.2,
+  23: 3.4,
+  24: 4.6,
+  30: 2.8,
+  38: 3.9,
+  42: 1.9,
+  53: 1.1,
+  55: 1.6,
+  58: 0.9,
+}
+export function makeWards(date, reports = []) {
+  const day = Date.parse(date) / 86400000
+  return places.map((name, i) => {
+    const id = i + 1,
+      cap = truckAt(single.indexOf(id)).cap
+    const daily = (d) =>
+      round(
+        Math.max(
+          1,
+          (busy[id] ? cap + busy[id] : cap * (0.48 + 0.435 * random(id))) *
+            (0.94 + 0.12 * random(d * 71 + id)),
+        ),
+      )
+    const opening = round(random(600 + id) * 0.47)
+    const extra = round(sum(reports, (r) => (r.ward === id ? r.tons : 0)))
+    const demand = round(daily(day) + extra)
+    const forecast = round(sum([1, 2, 3, 4, 5, 6, 7], (i) => daily(day - i)) / 7)
+    const distance = round(2.4 + random(21 * i + 2) * 8.4)
+    const km = round(distance * 2 + 2.5 + random(id + 3) * 3)
+    const depot = ['North', 'Central', 'South'][i % 3] + ' depot'
+    const dump = distance > 7 ? 'South processing yard' : 'Central transfer station'
+    const stops = [name + ' market', name + ' residential loop', name + ' junction']
+    if (!busy[id] && !extra) stops.reverse()
+    return {
+      id,
+      name,
+      demand,
+      extra,
+      forecast,
+      opening,
+      need: round(demand + opening),
+      distance,
+      km,
+      depot,
+      dump,
+      stops,
+    }
+  })
+}
+export function trip(w, s) {
+  const t = truckAt(s),
+    shift = shiftOf(s),
+    litres = w.km / t.kmL
+  const fuel = litres * fuelRate,
+    labor = t.crew * (shift === 2 ? 600 : 480),
+    maintenance = w.km * t.service
+  return { s, shift, t, litres, fuel, labor, maintenance, total: fuel + labor + maintenance }
+}
+export const statusNames = ['On track', 'Near capacity', 'Overloaded']
+export function evaluate(wards, plan) {
+  const rows = wards.map((w) => ({ ...w, trips: [], capacity: 0, crew: 0, total: 0, litres: 0 }))
+  const trips = []
+  plan.jobs.slice(0, plan.shifts * N).forEach((id, s) => {
+    if (!id) return
+    const w = rows[id - 1],
+      r = trip(w, s)
+    w.trips.push(r)
+    trips.push({ ...r, ward: id })
+    w.capacity += r.t.cap
+    w.crew += r.t.crew
+    w.total += r.total
+    w.litres += r.litres
+  })
+  for (const w of rows) {
+    w.backlog = round(Math.max(0, w.need - w.capacity))
+    w.collected = round(w.need - w.backlog)
+    w.status = w.backlog > 0 ? 2 : w.need >= 0.82 * w.capacity ? 1 : 0
+    w.util = w.capacity ? (w.collected / w.capacity) * 100 : 0
+  }
+  const priority = rows.filter((w) => w.backlog).sort((a, b) => b.backlog - a.backlog || a.id - b.id)
+  const totals = {}
+  for (const key of ['demand', 'opening', 'need', 'capacity', 'crew', 'backlog', 'collected'])
+    totals[key] = round(sum(rows, (r) => r[key]))
+  for (const key of ['fuel', 'labor', 'maintenance', 'litres', 'total'])
+    totals[key] = sum(trips, (r) => r[key])
+  return {
+    ...totals,
+    rows,
+    trips,
+    priority,
+    util: totals.capacity ? (100 * totals.collected) / totals.capacity : 0,
+    coverage: (100 * totals.collected) / totals.need,
+    unit: totals.collected ? totals.total / totals.collected : null,
+  }
+}
+export function assign(plan, s, id) {
+  const jobs = [...plan.jobs]
+  jobs[s] = id
+  return { ...plan, jobs }
+}
+export const objectives = ['Minimize backlog', 'Highest demand first', 'Lower operating cost']
+// Bounded local search. Each step considers reassignment, activation, release and
+// pair swaps, accounting for the effect on both endpoints of each route change.
+export function optimize(wards, plan, budget, mode = 0, focus = 0) {
+  const jobs = [...plan.jobs],
+    size = N * plan.shifts
+  const init = evaluate(wards, plan),
+    caps = [0, ...init.rows.map((w) => w.capacity)]
+  const costs = wards.map((w) => slots.slice(0, size).map((s) => trip(w, s)))
+  const cap = slots.map((s) => truckAt(s).cap)
+  const penalty = (id, c) => {
+    if (!id) return 0
+    const w = wards[id - 1],
+      left = Math.max(0, w.need - c)
+    const score = 0.4 * w.opening + 0.3 * w.forecast + 0.2 * (1 - w.distance / 12) + 0.1 * w.extra
+    return (
+      left *
+        ((mode === 2 ? 1400 : 25000) +
+          (mode === 1 ? w.need * 8000 : score * 500) +
+          (focus === id ? 100000 : 0)) +
+      (left > 0.001 ? 600 : 0) +
+      (c === 0 ? 50000 : 0)
+    )
+  }
+  let fuel = init.fuel
+  for (let step = 0; step < 120; step++) {
+    let best = 0.01,
+      move = null
+    const consider = (a, b, j) => {
+      // j is the other slot for swaps
+      const from = jobs[a],
+        swap = j !== undefined
+      if (from === b || (!from && swap) || (!b && swap)) return
+      const diff = cap[a] - (swap ? cap[j] : 0)
+      if (swap && !diff) return
+      const x = from ? costs[from - 1] : null,
+        y = b ? costs[b - 1] : null
+      const net = (key) => (y ? y[a][key] : 0) - (x ? x[a][key] : 0) + (swap ? x[j][key] - y[j][key] : 0)
+      const change = net('fuel')
+      if (fuel + change > budget + 1e-6 && change >= -0.001) return
+      const gain =
+        penalty(from, caps[from]) +
+        penalty(b, caps[b]) -
+        penalty(from, caps[from] - diff) -
+        penalty(b, caps[b] + diff) -
+        net('total') +
+        Math.max(0, Math.min(-change, fuel - budget)) * 1000000
+      if (gain > best) {
+        best = gain
+        move = { a, b, j, change, diff, from }
+      }
+    }
+    for (let a = 0; a < size; a++) {
+      for (let id = 0; id <= wards.length; id++) {
+        if (!id || caps[id] < wards[id - 1].need) consider(a, id)
+      }
+      for (let j = 0; j < a; j++) consider(a, jobs[j], j)
+    }
+    if (!move) break
+    const { a, b, j, from, diff, change } = move
+    caps[from] -= diff
+    caps[b] += diff
+    fuel += change
+    jobs[a] = b
+    if (j !== undefined) jobs[j] = from
+  }
+  return { shifts: plan.shifts, jobs }
+}
+export function changes(a, b) {
+  return slots
+    .map((s) => ({
+      s,
+      from: shiftOf(s) < a.shifts ? a.jobs[s] : 0,
+      to: shiftOf(s) < b.shifts ? b.jobs[s] : 0,
+    }))
+    .filter((r) => r.from !== r.to)
+}
+export function validState(v) {
+  const int = (a, min, max) => Number.isInteger(a) && a >= min && a <= max
+  const validPlan = (p) =>
+    p &&
+    int(p.shifts, 1, 3) &&
+    Array.isArray(p.jobs) &&
+    p.jobs.length === 3 * N &&
+    p.jobs.every((a) => int(a, 0, 60))
+  return (
+    !!v &&
+    validPlan(v.current) &&
+    validPlan(v.draft) &&
+    int(v.budget, 0, 100000) &&
+    Array.isArray(v.reports) &&
+    v.reports.length <= 80 &&
+    v.reports.every(
+      (r) =>
+        r &&
+        int(r.ward, 1, 60) &&
+        Number.isFinite(r.tons) &&
+        r.tons >= 0 &&
+        r.tons <= 30 &&
+        typeof r.note === 'string' &&
+        r.note.length <= 180 &&
+        int(r.time, 1, 1e13) &&
+        typeof r.closed === 'boolean',
+    ) &&
+    (v.sent === null || int(v.sent, 1, 1e13))
+  )
+}
