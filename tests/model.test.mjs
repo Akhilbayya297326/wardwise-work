@@ -331,4 +331,9 @@ test('vercel serverless handler round-trip and validation', async () => {
   assert.equal(get1.statusCode, 200)
   assert.equal(get1.body.revision, 1)
   assert.deepEqual(get1.body.state, state)
+  const huge = await handler(
+    { method: 'PUT', query: { key }, body: { revision: 1, state, pad: 'a'.repeat(85 * 1024) } },
+    makeRes(),
+  )
+  assert.equal(huge.statusCode, 413)
 })

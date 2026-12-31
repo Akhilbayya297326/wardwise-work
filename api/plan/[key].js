@@ -15,14 +15,24 @@ async function getStore() {
   return createSqliteStore(join(tmpdir(), 'wardwise-plans.sqlite'), fallbackSchema)
 }
 
-function parseBody(body) {
-  if (typeof body !== 'string') return body
-  if (Buffer.byteLength(body, 'utf8') > 80 * 1024) return { __tooLarge: true }
-  try {
-    return JSON.parse(body)
-  } catch {
-    return null
+const maxBodyBytes = 80 * 1024
+
+function parseBody(req) {
+  const contentLength = Number(req.headers?.['content-length'])
+  if (Number.isFinite(contentLength) && contentLength > maxBodyBytes) return { __tooLarge: true }
+  const body = req.body
+  if (typeof body === 'string') {
+    if (Buffer.byteLength(body, 'utf8') > maxBodyBytes) return { __tooLarge: true }
+    try {
+      return JSON.parse(body)
+    } catch {
+      return null
+    }
   }
+  if (body && typeof body === 'object') {
+    if (Buffer.byteLength(JSON.stringify(body), 'utf8') > maxBodyBytes) return { __tooLarge: true }
+  }
+  return body
 }
 
 /**
@@ -33,7 +43,7 @@ export default async function handler(req, res) {
   const key = Array.isArray(rawKey) ? rawKey[0] : rawKey ?? ''
   let body
   if (req.method === 'PUT') {
-    body = parseBody(req.body)
+    body = parseBody(req)
     if (body?.__tooLarge) {
       res.setHeader('Cache-Control', 'no-store')
       return res.status(413).json({ error: 'Plan too large' })
