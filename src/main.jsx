@@ -21,9 +21,21 @@ import {
   Printer,
   Check,
   AlertCircle,
+  Undo2,
+  CircleHelp,
   Copy,
 } from 'lucide-react'
-import { initial, makeWards, evaluate, optimize as recommend, changes, shifts, today } from './model.mjs'
+import {
+  initial,
+  makeWards,
+  evaluate,
+  optimize as recommend,
+  changes,
+  shifts,
+  today,
+  round,
+} from './model.mjs'
+import { planCsv } from './export.mjs'
 import { session, useSession, startDay } from './session'
 import { WardMap } from './Map'
 import { Dialog, Priority, dateText, timeText, money, tons, Select, wardOptions } from './ui'
@@ -60,49 +72,10 @@ function route() {
   }
 }
 function download(stats, current, date) {
-  const header = [
-    'Ward',
-    'Simulated area',
-    'Demand (t)',
-    'Carry in (t)',
-    'Extra reports included (t)',
-    'Current capacity (t)',
-    'Proposed capacity (t)',
-    'Current backlog (t)',
-    'Proposed backlog (t)',
-    'Crew',
-    'Current trips',
-    'Proposed trips',
-    'Trip km',
-    'Disposal',
-    'Fuel (L)',
-    'Current INR',
-    'Proposed INR',
-  ]
-  const schedule = (w) => w.trips.map((r) => r.t.id + ' ' + shifts[r.shift]).join(' / ')
-  const rows = stats.rows.map((w, i) => [
-    w.id,
-    w.name,
-    w.demand,
-    w.opening,
-    w.extra,
-    current.rows[i].capacity,
-    w.capacity,
-    current.rows[i].backlog,
-    w.backlog,
-    w.crew,
-    schedule(current.rows[i]),
-    schedule(w),
-    w.km,
-    w.dump,
-    round(w.litres),
-    Math.round(current.rows[i].total),
-    Math.round(w.total),
-  ])
   const a = document.createElement('a')
   a.download = 'Wardwise-simulation-' + date + '.csv'
   a.href = URL.createObjectURL(
-    new Blob(['\ufeff' + [header, ...rows].map((r) => r.map((v) => '"' + v + '"').join(',')).join('\r\n')], {
+    new Blob([planCsv(stats, current)], {
       type: 'text/csv;charset=utf-8',
     }),
   )
@@ -115,6 +88,9 @@ function App() {
     [selected, setSelected] = useState(route().id)
   const [dark, setDark] = useState(localStorage.getItem('theme') === 'dark'),
     [mode, setMode] = useState(0)
+  const [planTab, setPlanTab] = useState(0)
+  const [view, setView] = useState('Proposed')
+  const [undo, setUndo] = useState(null)
   const [menu, setMenu] = useState(false),
     [modal, show] = useState(''),
     [toast, note] = useState(''),
@@ -132,7 +108,29 @@ function App() {
   const stats = useMemo(() => evaluate(wards, draft), [wards, draft])
   const current = useMemo(() => evaluate(wards, before), [wards, before])
   const changed = changes(before, draft).length > 0 || before.shifts !== draft.shifts
-  const history = useHistory(date, stats)
+  const preview =
+    changed && view === 'Current' && ['overview', 'analytics', 'wards', 'ward'].includes(page)
+      ? current
+      : stats
+  const history = useHistory(date, preview)
+  const canUndo = undo && undo.date === date && JSON.stringify(draft) === undo.after
+  function undoEdit() {
+    if (!canUndo) return
+    update((v) => ({ ...v, draft: undo.before }))
+    setUndo(null)
+    notify('Last plan change undone.')
+  }
+  const snapshot = useRef()
+  useEffect(() => {
+    if (modal === 'dispatch' && snapshot.current !== state) {
+      show('')
+      notify('The shared plan changed. Review it before dispatching.')
+    }
+  }, [state, modal])
+  useEffect(() => {
+    setUndo(null)
+    setView('Proposed')
+  }, [date])
   const w = stats.rows[selected - 1],
     alerts = reports.filter((r) => !r.closed)
   useEffect(() => {
@@ -160,7 +158,12 @@ function App() {
       document.removeEventListener('pointerdown', close)
     }
   }, [])
-  function go(next, id = selected) {
+  function go(next, id = selected, tab = 0) {
+    if (next === 'allocation') {
+      setPlanTab(tab)
+      setView('Proposed')
+    }
+    if (next === 'reports') setView('Current')
     setPage(next)
     setSelected(id)
     show('')
@@ -171,8 +174,12 @@ function App() {
   function pick(id) {
     setSelected(id)
     window.history.replaceState(null, '', urlFor(page, id, date))
-    if (page === 'allocation')
-      document.querySelector('#assignment')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    if (page === 'allocation') {
+      setPlanTab(0)
+      requestAnimationFrame(() =>
+        document.querySelector('#assignment')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }),
+      )
+    }
   }
   function chooseDay(day) {
     if (!day || day < '2025-01-01' || day > '2099-12-31') return
@@ -180,13 +187,31 @@ function App() {
     window.history.replaceState(null, '', urlFor(page, selected, day))
   }
   const open = (id) => go('ward', id),
-    allocate = (id) => go('allocation', id)
-  const setDraft = (plan) => update((v) => ({ ...v, draft: plan }))
+    allocate = (id) => {
+      go('allocation', id)
+      if (page === 'ward')
+        requestAnimationFrame(() => document.querySelector('#assignment')?.scrollIntoView({ block: 'start' }))
+    }
+  const setDraft = (plan) => {
+    if (JSON.stringify(plan) === JSON.stringify(draft)) return
+    setUndo({ before: draft, after: JSON.stringify(plan), date })
+    setView('Proposed')
+    update((v) => ({ ...v, draft: plan }))
+  }
   function optimize(focus = 0) {
-    const plan = recommend(wards, draft, budget, mode, focus)
+    if (mode === 3 && stats.fuel > budget) {
+      go('allocation', focus || selected, 1)
+      notify('Existing trips exceed the fuel limit. Choose a priority that allows reassignment.')
+      return
+    }
+    const plan = recommend(wards, draft, budget, mode, focus, before)
     setDraft(plan)
     const count = changes(draft, plan).length
-    go('allocation', focus || stats.priority[0]?.id || selected)
+    go('allocation', focus || stats.priority[0]?.id || selected, 1)
+    if (window.matchMedia('(max-width:900px)').matches)
+      requestAnimationFrame(() =>
+        document.querySelector('.allocationWork')?.scrollIntoView({ block: 'start' }),
+      )
     notify(
       count
         ? count + (count === 1 ? ' trip change' : ' trip changes') + ' suggested. Review before dispatch.'
@@ -225,10 +250,23 @@ function App() {
     setDraft,
     optimize,
     reset,
-    apply: () => show('dispatch'),
+    sync,
+    planTab,
+    showCurrent: () => setView('Current'),
+    switchTab: (tab) => {
+      setPlanTab(tab)
+      requestAnimationFrame(() =>
+        document.querySelector('.allocationWork')?.scrollIntoView({ block: 'start' }),
+      )
+    },
+    apply: () => {
+      snapshot.current = state
+      show('dispatch')
+    },
     share,
     info,
   }
+  const previewApp = { ...app, stats: preview }
   const datePicker = (
     <label className="control date">
       <CalendarDays size={17} />
@@ -268,7 +306,8 @@ function App() {
               <button
                 key={path}
                 className={(page === 'ward' || page === 'wards' ? 'overview' : page) === path ? 'active' : ''}
-                onClick={() => go(path)}
+                aria-current={page === path ? 'page' : undefined}
+                onClick={() => go(path, selected, path === 'allocation' && changed ? 1 : 0)}
               >
                 <Icon />
                 {label}
@@ -277,6 +316,14 @@ function App() {
             ))}
           </nav>
           <div className="headerTools">
+            <button
+              className="square guideButton"
+              title="How to use Wardwise"
+              aria-label="Quick guide"
+              onClick={() => show('guide')}
+            >
+              <CircleHelp />
+            </button>
             <button
               className="square"
               aria-label={dark ? 'Light theme' : 'Dark theme'}
@@ -305,6 +352,16 @@ function App() {
                     <b>Municipal planner</b>
                     <small>Vizianagaram · {sync}</small>
                   </div>
+                  <button
+                    className="menuGuide"
+                    onClick={() => {
+                      show('guide')
+                      setMenu(false)
+                    }}
+                  >
+                    <CircleHelp />
+                    Quick guide
+                  </button>
                   <button onClick={share}>
                     <Share2 />
                     Share session
@@ -362,7 +419,18 @@ function App() {
               {page === 'ward' ? w.name + ' · Vizianagaram' : 'Vizianagaram'}
               <i />
               {page === 'ward' ? 'Secretariat ward' : '60 wards'}
-              {page === 'reports' && <> · {sync}</>}
+              {page === 'reports' ? (
+                <> · {sync}</>
+              ) : page === 'ward' ? (
+                <> · {dateText(date)}</>
+              ) : (
+                <>
+                  <i />
+                  <button className="demoInfo" onClick={info}>
+                    Simulation
+                  </button>
+                </>
+              )}
             </div>
           </div>
           <div className="actions">
@@ -376,7 +444,12 @@ function App() {
             ) : (
               datePicker
             )}
-            {page === 'overview' || page === 'wards' ? (
+            {(page === 'overview' || page === 'wards') && changed ? (
+              <button className="btn primary" onClick={() => go('allocation', selected, 1)}>
+                <Truck />
+                Review draft
+              </button>
+            ) : page === 'overview' || page === 'wards' ? (
               <button className="btn primary" disabled={sync === 'Loading'} onClick={() => optimize()}>
                 <Sparkles />
                 Optimize allocation
@@ -397,35 +470,61 @@ function App() {
             Offline. Edits are saved here while reconnection is pending.
           </div>
         )}
-        {changed && page !== 'allocation' && (
-          <div className="draftBanner">
-            <b>Proposed plan</b> · {changes(before, draft).length} trip{' '}
-            {changes(before, draft).length === 1 ? 'change' : 'changes'}
-            <button className="textBtn" onClick={() => allocate(selected)}>
-              Review draft
-            </button>
+        {changed && ['overview', 'analytics', 'wards', 'ward'].includes(page) && (
+          <div className="planSwitch">
+            <div className="segmented">
+              {['Current', 'Proposed'].map((label) => (
+                <button key={label} aria-pressed={view === label} onClick={() => setView(label)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span>
+              {view === 'Current'
+                ? 'Showing the dispatched schedule.'
+                : 'Preview only. Workers still see the current plan.'}
+            </span>
+            {!['overview', 'wards'].includes(page) && (
+              <button className="textBtn" onClick={() => go('allocation', selected, 1)}>
+                Compare plans
+              </button>
+            )}
+          </div>
+        )}
+        {page === 'allocation' && (
+          <div className="planState">
+            <span>
+              <i className={'syncDot sync' + sync} />
+              {changed ? 'Draft' : 'Current plan'} · {sync === 'Synced' ? 'Saved' : sync}
+            </span>
+            {canUndo && (
+              <button className="textBtn" onClick={undoEdit}>
+                <Undo2 size={16} />
+                Undo last change
+              </button>
+            )}
           </div>
         )}
         {sync === 'Loading' && <div className="wait">Opening session…</div>}
         <div className="stack" inert={sync === 'Loading'}>
-          {['overview', 'allocation', 'analytics'].includes(page) && <Metrics history={history} />}
+          {['overview', 'analytics'].includes(page) && <Metrics history={history} />}
           {page === 'overview' && (
             <div className="overviewGrid">
-              <WardMap rows={stats.rows} open={open} />
-              <Priority stats={stats} open={open} all={() => go('wards')} />
+              <WardMap rows={preview.rows} open={open} />
+              <Priority stats={preview} open={open} all={() => go('wards')} />
             </div>
           )}
           {page === 'allocation' && <Allocation app={app} />}
-          {page === 'ward' && <WardDetail app={app} />}
+          {page === 'ward' && <WardDetail app={previewApp} />}
           {page === 'reports' && <Reports app={app} />}
-          {page === 'wards' && <Directory app={app} />}
+          {page === 'wards' && <Directory app={previewApp} />}
           {(page === 'overview' || page === 'analytics') && (
             <div className={page === 'overview' ? 'overviewGrid lower' : 'chartGrid'}>
-              <DemandChart stats={stats} open={open} />
-              <Costs stats={stats} budget={budget} />
+              <DemandChart stats={preview} open={open} />
+              <Costs stats={preview} budget={budget} />
               {page === 'analytics' && (
                 <>
-                  <MoreCharts stats={stats} history={history} open={open} />
+                  <MoreCharts stats={preview} history={history} open={open} />
                   <Comparison app={app} compact />
                 </>
               )}
@@ -447,6 +546,7 @@ function App() {
         <Dialog
           title={
             {
+              guide: 'Quick guide',
               dispatch: 'Dispatch proposal?',
               info: 'Data & methodology',
               alerts: 'Notifications',
@@ -458,22 +558,91 @@ function App() {
           close={() => show('')}
         >
           <div className="padded form dialogBody">
+            {modal === 'guide' && (
+              <>
+                <p>
+                  Plan one day of waste collection across 60 Vizianagaram wards. The trucks and reports are
+                  simulated.
+                </p>
+                <div className="guideItem">
+                  <MapPin />
+                  <div>
+                    <b>Find a shortage</b>
+                    <p>
+                      Red wards have more waste than their assigned trucks can carry. Select a ward to see its
+                      crew, equipment and collection route.
+                    </p>
+                  </div>
+                </div>
+                <div className="guideItem">
+                  <Truck />
+                  <div>
+                    <b>Try a change</b>
+                    <p>
+                      Assign a reserve truck or redirect a trip. Optimize allocation searches the whole fleet
+                      using the selected shifts and fuel limit.
+                    </p>
+                  </div>
+                </div>
+                <div className="guideItem">
+                  <Check />
+                  <div>
+                    <b>Compare and dispatch</b>
+                    <p>
+                      Switch between current and proposed on the map. Check the backlog and cost changes, then
+                      dispatch to update the worker schedule.
+                    </p>
+                  </div>
+                </div>
+                <div className="guideItem">
+                  <MessageSquareText />
+                  <div>
+                    <b>Try a field report</b>
+                    <p>
+                      Use Share session in Field reports to connect a second device. A report adds demand to
+                      both plans, so you can test a reroute.
+                    </p>
+                  </div>
+                </div>
+                <button className="btn primary" onClick={() => go('ward', stats.priority[0]?.id || selected)}>
+                  Open {stats.priority.length ? 'highest priority ward' : 'ward details'}
+                </button>
+              </>
+            )}
             {modal === 'dispatch' && (
               <>
                 <p>
                   Replace the current simulated schedule for {dateText(date)} with {stats.trips.length} trips.
                   The worker view will show these assignments.
                 </p>
+                {stats.backlog > current.backlog && (
+                  <p className="negative">
+                    This plan leaves {tons(round(stats.backlog - current.backlog))} more uncollected than the
+                    current schedule.
+                  </p>
+                )}
+                {stats.rows.some((r) => !r.capacity) && (
+                  <p className="negative">
+                    {stats.rows.filter((r) => !r.capacity).length} wards have no truck assigned.
+                  </p>
+                )}
                 <p>
                   {tons(stats.backlog)} remaining · {money(stats.fuel)} fuel · {money(stats.total)} total
                 </p>
                 <button
                   className="btn primary"
-                  disabled={!changed || stats.fuel > budget}
+                  disabled={
+                    !changed ||
+                    !stats.trips.length ||
+                    stats.fuel > budget ||
+                    sync !== 'Synced' ||
+                    snapshot.current !== state
+                  }
                   onClick={() => {
+                    setUndo(null)
                     update((v) => ({ ...v, current: v.draft, sent: Date.now() }))
                     show('')
-                    notify('Dispatched. The worker schedule is updated.')
+                    notify('Dispatch recorded. Check the save status before leaving.')
                   }}
                 >
                   <Check />
@@ -490,6 +659,7 @@ function App() {
                 <button
                   className="btn danger"
                   onClick={() => {
+                    setUndo(null)
                     update(initial)
                     show('')
                     notify('Demo restored')
@@ -520,15 +690,17 @@ function App() {
                 <p>
                   Each of 36 trucks carries 3, 5, 8 or 12 tons once per active shift, with a dedicated crew
                   and tool set. Costs include ₹94/L fuel, ₹480 per worker-shift (₹600 at night) and ₹4–11/km
-                  maintenance. Cost per ton uses the projected collected load. Comparisons use the previous
-                  simulated day.
+                  maintenance. Cost per ton uses the projected collected load. The sparklines show 14 days of
+                  simulated activity.
                 </p>
                 <b>How redistribution works</b>
                 <p>
-                  The planner tests moves, swaps and reserve trips against the fuel budget. Priority considers
-                  carry-in (40%), seven-day mean demand (30%), proximity (20%) and reported extra waste (10%).
-                  The selected objective changes the trade-off between backlog, high volume and cost. This
-                  heuristic can leave waste uncollected.
+                  The planner compares the draft, the current plan and a fresh schedule. It tests moves, swaps
+                  and reserve trips against the fuel budget. Priority considers carry-in (40%), seven-day mean
+                  demand (30%), proximity (20%) and reported extra waste (10%). The selected objective changes
+                  the trade-off between backlog, high volume and cost. Use reserves only keeps all assigned
+                  trips. Balance cost and coverage may leave small loads uncollected to avoid expensive trips.
+                  These estimates are suggestions, and a fuel limit can leave some wards unserved.
                 </p>
               </>
             )}
@@ -629,7 +801,7 @@ function App() {
       <div className="print">
         <h1>Wardwise · Vizianagaram</h1>
         <p>Collection plan · {dateText(date)} · Synthetic simulation</p>
-        <Comparison app={app} />
+        <Comparison app={app} print />
         <p>
           Budget {money(budget)} · Demand {tons(stats.demand)} · Carry-in {tons(stats.opening)}
         </p>

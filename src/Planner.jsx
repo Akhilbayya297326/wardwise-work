@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import {
   Sparkles,
+  ChevronDown,
+  ArrowDownUp,
   RotateCcw,
   Check,
   Info,
@@ -27,7 +29,7 @@ import {
   statusNames,
   objectives,
   round,
-  trip,
+  tripOptions,
   fuelRate,
 } from './model.mjs'
 import { Select, options, wardOptions, money, tons, Status, Filter, Facts, timeText, shiftLabel } from './ui'
@@ -38,7 +40,11 @@ export function Directory({ app, allocation = false }) {
   const { stats, open, pick, selected } = app
   const [q, setQ] = useState(''),
     [filter, setFilter] = useState(0)
-  const list = stats.rows.filter((w) => match(w, q) && (filter === 0 || w.status === filter - 1))
+  const [sort, setSort] = useState(0)
+  const list = stats.rows
+    .filter((w) => match(w, q) && (filter === 0 || w.status === filter - 1))
+    .sort((a, b) => [a.id - b.id, b.backlog - a.backlog, b.need - a.need, b.capacity - a.capacity][sort])
+
   return (
     <section className="panel directory">
       <div className="panelHead">
@@ -47,6 +53,13 @@ export function Directory({ app, allocation = false }) {
         </h2>
         <div className="actions">
           <Filter value={q} set={setQ} />
+          <Select
+            label="Sort wards"
+            icon={<ArrowDownUp size={16} />}
+            value={sort}
+            onChange={(v) => setSort(+v)}
+            options={options(['Ward number', 'Largest backlog', 'Most to collect', 'Highest capacity'])}
+          />
           <Select
             label="Ward status"
             icon={<ListFilter size={16} />}
@@ -60,7 +73,7 @@ export function Directory({ app, allocation = false }) {
         <table>
           <thead>
             <tr>
-              {['Ward', 'Demand', 'Capacity', 'Backlog', 'Trucks', 'Status', ''].map((s) => (
+              {['Ward', 'To collect', 'Capacity', 'Backlog', 'Trips', 'Status', ''].map((s) => (
                 <th key={s}>{s}</th>
               ))}
             </tr>
@@ -78,7 +91,7 @@ export function Directory({ app, allocation = false }) {
                     <small>{w.name}</small>
                   </button>
                 </td>
-                <td>{tons(w.demand)}</td>
+                <td>{tons(w.need)}</td>
                 <td>{tons(w.capacity)}</td>
                 <td className={w.backlog ? 'negative' : ''}>{tons(w.backlog)}</td>
                 <td>{w.trips.length}</td>
@@ -92,12 +105,26 @@ export function Directory({ app, allocation = false }) {
             ))}
           </tbody>
         </table>
-        {!list.length && <p className="empty">No wards match these filters.</p>}
+        {!list.length && (
+          <div className="empty">
+            No matching wards.{' '}
+            <button
+              className="textBtn"
+              onClick={() => {
+                setQ('')
+                setFilter(0)
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
       </div>
     </section>
   )
 }
-export function Comparison({ app, compact = false }) {
+export function Comparison({ app, compact = false, print = false }) {
+  const [expanded, setExpanded] = useState(false)
   const { stats, current, state, changed, apply, reset } = app
   const metrics = [
     ['Backlog', (v) => v.backlog, tons],
@@ -113,14 +140,66 @@ export function Comparison({ app, compact = false }) {
     ['Cost per ton', (v) => (v.unit == null ? null : Math.round(v.unit)), money],
   ]
   const moved = changes(state.current, state.draft)
+  const deltaT = round(current.backlog - stats.backlog),
+    deltaCost = Math.round(stats.total) - Math.round(current.total)
+  const viewAll = expanded || print
+  const improved = stats.rows.filter((w, i) => w.backlog < current.rows[i].backlog).length
+  const worse = stats.rows.filter((w, i) => w.backlog > current.rows[i].backlog).length
+  const blocked = stats.fuel > state.budget || !stats.trips.length
   return (
-    <section className="panel comparison">
+    <section className="panel comparison" id={print ? undefined : 'comparison'}>
       <div className="panelHead">
         <h2>Plan comparison</h2>
-        <span className="smallText">
-          {moved.length} trip {moved.length === 1 ? 'change' : 'changes'}
-        </span>
+        <span className={'badge ' + (changed ? 's0' : 's1')}>{changed ? 'Draft' : 'Current plan'}</span>
       </div>
+      {!print && !compact && (
+        <div className="impact" aria-live="polite">
+          <div className={'impactHeadline' + (deltaT < 0 ? ' negative' : '')}>
+            {changed
+              ? deltaT > 0
+                ? tons(deltaT) + ' less backlog'
+                : deltaT < 0
+                  ? tons(-deltaT) + ' more backlog'
+                  : 'Backlog unchanged'
+              : 'Preview an allocation'}
+          </div>
+          {changed ? (
+            <p>
+              {deltaCost === 0
+                ? 'Same operating cost'
+                : money(Math.abs(deltaCost)) +
+                  (deltaCost > 0 ? ' more' : ' less') +
+                  ' in operating costs'}{' '}
+              · {moved.length} trip {moved.length === 1 ? 'change' : 'changes'}
+            </p>
+          ) : (
+            <p>
+              Choose a trip or optimize the fleet. Workers keep their current assignments until you dispatch.
+            </p>
+          )}
+          {changed && (
+            <div className="loadViz">
+              {[
+                [current, 'Current'],
+                [stats, 'Proposed'],
+              ].map(([plan, label]) => (
+                <div key={label}>
+                  <span>{label}</span>
+                  <div>
+                    <i style={{ width: plan.coverage + '%' }} />
+                  </div>
+                  <b>{round(plan.coverage)}% covered</b>
+                </div>
+              ))}
+            </div>
+          )}
+          {changed && worse > 0 && (
+            <p className="negative">
+              {worse} {worse === 1 ? 'ward has' : 'wards have'} more waste left. {improved} improved.
+            </p>
+          )}
+        </div>
+      )}
       <div className="scrollTable">
         <table>
           <thead>
@@ -133,7 +212,7 @@ export function Comparison({ app, compact = false }) {
           </thead>
           <tbody>
             {metrics
-              .filter((m, i) => !compact || [0, 1, 2, 8, 9, 10].includes(i))
+              .filter((m, i) => viewAll || [0, 1, 2, 8, 9, 10].includes(i))
               .map(([name, get, fmt = (n) => n, better = -1]) => {
                 const a = get(current),
                   b = get(stats),
@@ -146,7 +225,12 @@ export function Comparison({ app, compact = false }) {
                       <b>{fmt(b)}</b>
                     </td>
                     <td className={delta ? (delta * better > 0 ? 'positive' : 'negative') : ''}>
-                      {delta ? (delta > 0 ? '+' : '−') + Math.abs(delta).toLocaleString('en-IN') : '—'}
+                      {delta
+                        ? (delta > 0 ? '+' : '−') +
+                          (name === 'Coverage' || name === 'Fleet utilization'
+                            ? Math.abs(delta) + ' pp'
+                            : fmt(Math.abs(delta)))
+                        : '—'}
                     </td>
                   </tr>
                 )
@@ -154,29 +238,46 @@ export function Comparison({ app, compact = false }) {
           </tbody>
         </table>
       </div>
-      {stats.fuel > state.budget && (
+      {!print && (
+        <button className="detailsBtn" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Fewer metrics' : 'Show all metrics'}
+          <ChevronDown size={16} />
+        </button>
+      )}
+      {blocked && (
         <div className="warning">
-          <TriangleAlert size={17} /> Fuel exceeds budget by {money(stats.fuel - state.budget)}. Adjust trips
-          before dispatch.
+          <TriangleAlert size={17} />
+          {!stats.trips.length
+            ? 'Assign at least one trip before dispatch.'
+            : 'Fuel exceeds the limit by ' +
+              money(Math.ceil(stats.fuel - state.budget)) +
+              '. Optimize again or change the budget.'}
         </div>
       )}
-      {changed ? (
+      {!print && !compact && changed && (
         <div className="padded actions">
           <button className="btn" onClick={reset}>
             <RotateCcw />
             Discard draft
           </button>
-          <button className="btn primary" disabled={stats.fuel > state.budget} onClick={apply}>
+          <button className="btn primary" disabled={blocked || app.sync !== 'Synced'} onClick={apply}>
             <Check />
             Dispatch plan
           </button>
         </div>
-      ) : (
-        <p className="caption">Change a truck, shift or optimization target to compare a proposal.</p>
+      )}
+      {compact && (
+        <div className="padded actions">
+          <button className="btn light block" onClick={() => app.allocate(app.selected)}>
+            Review allocation
+          </button>
+        </div>
       )}
       {moved.length > 0 && (
         <details className="moves">
-          <summary>Review {moved.length} changed trips</summary>
+          <summary>
+            Review {moved.length} changed {moved.length === 1 ? 'trip' : 'trips'}
+          </summary>
           {moved.map((m) => (
             <div className="row" key={m.s}>
               <span>
@@ -195,84 +296,89 @@ export function Comparison({ app, compact = false }) {
 export function Controls({ app }) {
   const { state, stats, update, mode, setMode, optimize, setDraft, info } = app
   return (
-    <section className="panel controls">
-      <div className="panelHead">
-        <h2>Planning controls</h2>
-        <button className="square" aria-label="How optimization works" onClick={info}>
-          <Info />
-        </button>
-      </div>
-      <div className="padded form">
-        <div className="field">
-          Active shifts
-          <Select
-            label="Active shifts"
-            value={state.draft.shifts - 1}
-            options={options(shiftLabel)}
-            onChange={(v) => setDraft({ ...state.draft, shifts: +v + 1 })}
-          />
-        </div>
+    <section className="panel settingsPanel">
+      <div className="field">
+        Active shifts
+        <Select
+          label="Active shifts"
+          value={state.draft.shifts - 1}
+          options={options(shiftLabel)}
+          onChange={(v) => setDraft({ ...state.draft, shifts: +v + 1 })}
+        />
         <small>
-          {N} trucks · {state.draft.shifts * N - stats.trips.length} of {state.draft.shifts * N} trips in
-          reserve
+          {state.draft.shifts * N - stats.trips.length} of {state.draft.shifts * N} trips available
         </small>
-        <div className="field">
-          Priority
-          <Select label="Priority" value={mode} options={options(objectives)} onChange={(v) => setMode(+v)} />
-        </div>
-        <label className="field">
-          <span className="row">
-            Daily fuel budget <b>{money(state.budget)}</b>
-          </span>
-          <input
-            type="range"
-            min="10000"
-            max="50000"
-            step="500"
-            value={state.budget}
-            onChange={(e) => update((s) => ({ ...s, budget: +e.target.value }))}
-          />
-        </label>
-        <small className={stats.fuel > state.budget ? 'negative' : ''}>
-          {money(stats.fuel)} estimated fuel spend · {round(stats.litres)} L
-        </small>
-        <button className="btn primary" onClick={() => optimize()}>
-          <Sparkles />
-          Optimize allocation
-        </button>
       </div>
+      <div className="field">
+        <div className="row">
+          Planning priority
+          <button className="helpIcon" aria-label="How optimization works" onClick={info}>
+            <Info size={16} />
+          </button>
+        </div>
+        <Select label="Priority" value={mode} options={options(objectives)} onChange={(v) => setMode(+v)} />
+        <small>
+          {
+            [
+              'Reduce waste left citywide',
+              'Prioritize large loads',
+              'Avoid costly extra trips',
+              'Keep all assigned trips',
+            ][mode]
+          }
+        </small>
+      </div>
+      <label className="field budgetSlider">
+        <span className="row">
+          Fuel limit <b>{money(state.budget)}</b>
+        </span>
+        <input
+          type="range"
+          min="10000"
+          max="50000"
+          step="500"
+          value={state.budget}
+          aria-label="Daily fuel budget"
+          aria-valuetext={money(state.budget)}
+          onChange={(e) => update((v) => ({ ...v, budget: +e.target.value }))}
+        />
+        <small className={stats.fuel > state.budget ? 'negative' : ''}>
+          {money(stats.fuel)} planned · {money(Math.abs(stats.fuel - state.budget))}{' '}
+          {stats.fuel > state.budget ? 'over' : 'left'}
+        </small>
+      </label>
+      <button className="btn primary" onClick={() => optimize()}>
+        <Sparkles />
+        Optimize allocation
+      </button>
     </section>
   )
 }
 export function Assignment({ app }) {
-  const { state, stats, current, selected, pick, setDraft, open } = app
+  const { state, stats, selected, pick, setDraft, open } = app
   const [choice, setChoice] = useState(''),
-    w = stats.rows[selected - 1],
+    [source, setSource] = useState(0),
+    [shift, setShift] = useState(0)
+  const w = stats.rows[selected - 1],
     plan = state.draft
-  const available = slots
-    .filter((s) => shiftOf(s) < plan.shifts && plan.jobs[s] !== selected)
-    .sort((a, b) => Boolean(plan.jobs[a]) - Boolean(plan.jobs[b]) || a - b)
-  const list = available.map((s) => ({
-    value: s,
-    label:
-      shifts[shiftOf(s)] +
-      ' · ' +
-      truckAt(s).id +
-      ' · ' +
-      truckAt(s).cap +
-      ' t · ' +
-      (plan.jobs[s] ? 'Ward ' + plan.jobs[s] : 'Reserve'),
-  }))
-  const slot = choice !== '' && available.includes(+choice) ? +choice : available[0]
-  const donor = plan.jobs[slot]
+  const all = tripOptions(stats, plan, selected, state.budget)
+  const filter = shift > plan.shifts ? 0 : shift
+  const matches = all.filter((r) => filter === 0 || r.shift === filter - 1)
+  const choices = matches.filter((r) => (source ? !!r.donor : !r.donor))
+  const active = choices.find((r) => String(r.s) === choice) ?? choices[0]
   function change(s, id) {
     setDraft(assign(plan, s, id))
     setChoice('')
+    app.notify(id ? 'Draft updated for Ward ' + selected + '.' : 'Truck returned to reserve in the draft.')
   }
+  const list = choices.map((r) => ({
+    value: r.s,
+    label: r.t.id + ' · ' + r.t.cap + ' t · ' + shifts[r.shift] + (r.donor ? ' · Ward ' + r.donor.id : ''),
+  }))
   return (
     <section className="panel assignment" id="assignment">
       <div className="panelHead">
-        <h2>Allocate trucks</h2>
+        <h2>Ward assignment</h2>
         <button className="textBtn" onClick={() => open(selected)}>
           Ward details
         </button>
@@ -282,27 +388,38 @@ export function Assignment({ app }) {
           label="Choose ward"
           value={selected}
           options={wardOptions(stats.rows)}
-          onChange={(v) => {
-            pick(+v)
-            setChoice('')
-          }}
+          onChange={(v) => pick(+v)}
         />
-        <Facts
-          items={[
-            ['To collect', tons(w.need)],
-            ['Capacity', tons(w.capacity)],
-            ['Backlog', tons(w.backlog)],
-            ['Crew', w.crew],
-          ]}
-        />
-        <div className="row">
-          <Status row={w} />
-          <small>Current backlog · {tons(current.rows[w.id - 1].backlog)}</small>
+        <div className="wardLoad">
+          <div className="row">
+            <b>{tons(w.need)} to collect</b>
+            <Status row={w} />
+          </div>
+          <small>
+            {tons(w.demand)} generated + {tons(w.opening)} carried over
+          </small>
+          <div className="loadBar">
+            <i style={{ width: (100 * w.collected) / w.need + '%' }} />
+          </div>
+          <div className="row">
+            <span>{tons(w.capacity)} capacity</span>
+            <b className={w.backlog ? 'negative' : 'positive'}>
+              {w.backlog ? tons(w.backlog) + ' left' : 'Fully covered'}
+            </b>
+          </div>
         </div>
-        <div>
+        <details className="assignedTrips">
+          <summary>
+            <span>
+              {w.trips.length} assigned {w.trips.length === 1 ? 'trip' : 'trips'} · {w.crew} crew
+            </span>
+            <span>
+              Manage <ChevronDown size={15} />
+            </span>
+          </summary>
           {w.trips.map((r) => (
-            <div className="row tripRow" key={r.s}>
-              <Truck size={20} />
+            <div key={r.s} className="row tripRow">
+              <Truck size={19} />
               <div className="twoLines">
                 <b>
                   {r.t.id} · {r.t.cap} t
@@ -321,35 +438,87 @@ export function Assignment({ app }) {
               </button>
             </div>
           ))}
-          {!w.trips.length && <p className="caption">No active trucks. Assign a trip below.</p>}
+          {!w.trips.length && <p className="caption">No active trips. Choose a truck below.</p>}
+        </details>
+        <div className="tripFilter">
+          <div className="segmented">
+            {['Reserve', 'Redirect'].map((name, i) => (
+              <button
+                key={name}
+                aria-pressed={source === i}
+                onClick={() => {
+                  setSource(i)
+                  setChoice('')
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <Select
+            label="Filter by shift"
+            value={filter}
+            onChange={(v) => {
+              setShift(+v)
+              setChoice('')
+            }}
+            options={options(['All shifts', ...shifts.slice(0, plan.shifts)])}
+          />
         </div>
-        {list.length > 0 && (
+        {active ? (
           <>
             <div className="field">
-              Add or redirect a trip
-              <Select label="Choose truck and shift" value={slot} options={list} onChange={setChoice} />
+              <div className="row">
+                Choose a truck{' '}
+                <small>
+                  {choices.length} {source ? 'assigned elsewhere' : 'in reserve'}
+                </small>
+              </div>
+              <Select label="Choose truck and shift" value={active.s} options={list} onChange={setChoice} />
             </div>
-            {donor > 0 ? (
-              <small className="negative">
-                Moving this truck leaves{' '}
-                {tons(
-                  Math.max(
-                    0,
-                    round(stats.rows[donor - 1].need - stats.rows[donor - 1].capacity + truckAt(slot).cap),
-                  ),
-                )}{' '}
-                in Ward {donor}.
-              </small>
-            ) : (
+            <div className="tripPreview">
+              <div className="row">
+                <b>Ward {selected} backlog</b>
+                <b className={active.left ? '' : 'positive'}>
+                  {tons(w.backlog)} to {tons(active.left)}
+                </b>
+              </div>
               <small>
-                Reserve trip · {money(trip(w, slot).total)} · {truckAt(slot).crew} crew
+                {active.cost > 0 ? '+' : active.cost < 0 ? '−' : ''}
+                {money(Math.abs(Math.round(stats.total + active.cost) - Math.round(stats.total)))} total cost
+                · {active.t.crew} crew · {money(active.fuel)} fuel after assignment
               </small>
-            )}
-            <button className="btn light" onClick={() => change(slot, selected)}>
+              {active.donor && (
+                <small className={active.lost > active.donor.backlog ? 'negative' : ''}>
+                  Ward {active.donor.id} backlog changes from {tons(active.donor.backlog)} to{' '}
+                  {tons(active.lost)}.
+                </small>
+              )}
+              {!active.feasible && (
+                <small className="negative">
+                  Over budget by {money(Math.ceil(active.fuel - state.budget))}. Dispatch will be blocked.
+                </small>
+              )}
+              {w.backlog === 0 && (
+                <small>This ward is already covered. Adding a trip will not reduce its backlog.</small>
+              )}
+            </div>
+            <button className="btn light" onClick={() => change(active.s, selected)}>
               <Plus />
-              {donor ? 'Redirect truck' : 'Assign truck'}
+              {source ? 'Redirect truck' : 'Assign truck'}
             </button>
           </>
+        ) : (
+          <small>
+            {source
+              ? 'No other trips available. Try a different shift.'
+              : 'No reserve trips here. Try another shift or use Redirect.'}
+          </small>
+        )}
+        {app.changed && (
+          <button className="btn primary reviewMobile" onClick={() => app.switchTab(1)}>
+            Compare draft
+          </button>
         )}
       </div>
     </section>
@@ -357,16 +526,33 @@ export function Assignment({ app }) {
 }
 export function Allocation({ app }) {
   return (
-    <div className="planGrid">
-      <div className="stack">
-        <Controls app={app} />
-        <Assignment app={app} />
+    <>
+      <Controls app={app} />
+      <div className="allocNav">
+        <div className="segmented">
+          {['Assignments', 'Comparison'].map((label, i) => (
+            <button key={label} aria-pressed={app.planTab === i} onClick={() => app.switchTab(i)}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
-      <div className="stack">
-        <Comparison app={app} />
-        <Directory app={app} allocation />
+      <div className={'allocationWork tab' + app.planTab}>
+        <Assignment app={app} key={app.selected} />
+        <div className="reviewSide">
+          <Comparison app={app} />
+          <div className="planLinks">
+            <button className="textBtn" onClick={() => app.go('overview')}>
+              View on map
+            </button>
+            <button className="textBtn" onClick={() => app.go('analytics')}>
+              View analytics
+            </button>
+          </div>
+        </div>
       </div>
-    </div>
+      <Directory app={app} allocation />
+    </>
   )
 }
 export function RouteCard({ w }) {
@@ -411,7 +597,7 @@ export function RouteCard({ w }) {
   )
 }
 export function WardDetail({ app }) {
-  const { stats, selected, current, history, allocate, go } = app
+  const { stats, selected, history, allocate, go } = app
   const w = stats.rows[selected - 1]
   return (
     <div className="wardGrid">
@@ -422,7 +608,7 @@ export function WardDetail({ app }) {
           </div>
           <div className="padded form">
             <div className="row">
-              <h2>Ward {w.id}</h2>
+              <h2>Collection needs</h2>
               <Status row={w} />
             </div>
             <Facts
@@ -435,10 +621,17 @@ export function WardDetail({ app }) {
                 ['Forecast from 7 days', tons(w.forecast)],
               ]}
             />
-            <small>
-              Current plan · {tons(current.rows[w.id - 1].capacity)} assigned ·{' '}
-              {tons(current.rows[w.id - 1].backlog)} backlog
-            </small>
+            <div className="wardEquation">
+              <b>{tons(w.need)} to collect</b>
+              <small>
+                {w.backlog
+                  ? tons(w.backlog) + ' more capacity needed'
+                  : tons(round(w.capacity - w.need)) + ' spare capacity'}
+              </small>
+              <div className="loadBar">
+                <i style={{ width: (100 * w.collected) / w.need + '%' }} />
+              </div>
+            </div>
             <div className="actions">
               <button className="btn primary" onClick={() => allocate(w.id)}>
                 <Truck />
@@ -509,10 +702,12 @@ export function Reports({ app }) {
     const report = { ward: selected, note: text, tons: +tonsExtra, time: Date.now(), closed: false }
     update((v) => ({ ...v, reports: [report, ...v.reports] }))
     setNote('')
-    notify('Report sent. Demand updated for Ward ' + selected + '.')
+    if (window.matchMedia('(max-width:900px)').matches)
+      requestAnimationFrame(() => document.querySelector('.feed')?.scrollIntoView({ block: 'start' }))
+    notify('Report recorded for Ward ' + selected + (+tonsExtra ? ' · +' + tons(+tonsExtra) : ''))
   }
   return (
-    <div className="planGrid">
+    <div className="planGrid fieldGrid">
       <div className="stack">
         <section className="panel">
           <div className="panelHead">
@@ -546,7 +741,11 @@ export function Reports({ app }) {
               <textarea
                 maxLength={180}
                 rows={3}
-                placeholder="High waste at the first stop. Please send additional capacity."
+                placeholder={
+                  +tonsExtra
+                    ? 'High waste at the first stop. Please send additional capacity.'
+                    : 'Collection update from the field.'
+                }
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
               />
@@ -584,7 +783,13 @@ export function Reports({ app }) {
             ))}
             {!w.trips.length && <p>Awaiting assignment</p>}
             <p className="caption">{[w.depot, ...w.stops, w.dump].join(' · ')}</p>
-            <button className="textBtn" onClick={() => open(w.id)}>
+            <button
+              className="textBtn"
+              onClick={() => {
+                app.showCurrent()
+                open(w.id)
+              }}
+            >
               View route and equipment
             </button>
           </div>
@@ -611,8 +816,9 @@ export function Reports({ app }) {
             </div>
             <p>{r.note}</p>
             <div className="actions">
-              <span className="badge s2">+{tons(r.tons)}</span>
-              <small>{tons(stats.rows[r.ward - 1].backlog)} remaining in plan</small>
+              {r.tons > 0 && <span className="badge s2">+{tons(r.tons)}</span>}
+              <small>Current backlog · {tons(current.rows[r.ward - 1].backlog)}</small>
+              {app.changed && <small>Draft backlog · {tons(stats.rows[r.ward - 1].backlog)}</small>}
             </div>
             {r.closed ? (
               <b className="positive">Acknowledged</b>

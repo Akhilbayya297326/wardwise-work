@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react'
 import { ChevronDown, X, Search, ChevronRight, CheckCircle2 } from 'lucide-react'
-import { statusNames } from './model.mjs'
+import { statusNames, round } from './model.mjs'
 import { Shape } from './Map'
 export const money = (v) => (v == null ? '—' : '₹' + Math.round(v).toLocaleString('en-IN'))
 export const tons = (v) => v.toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' t'
@@ -82,7 +82,7 @@ export function Priority({ stats, open, all }) {
       <div className="priorityList">
         {stats.priority.slice(0, 5).map((w) => (
           <button key={w.id} onClick={() => open(w.id)} className="priorityRow">
-            <span className="shapeBox">
+            <span className="shapeBox" aria-hidden="true">
               <Shape row={w} mini />
             </span>
             <span className="twoLines">
@@ -96,10 +96,23 @@ export function Priority({ stats, open, all }) {
             <ChevronRight size={17} />
           </button>
         ))}
-        {stats.priority.length < 5 && (
+        {!stats.priority.length && (
+          <div className="allCovered">
+            <CheckCircle2 />
+            <h2>All 60 wards covered</h2>
+            <p>Every ward has enough capacity to clear its waste.</p>
+            <Facts
+              items={[
+                ['Collection', tons(stats.collected)],
+                ['Spare capacity', tons(round(stats.capacity - stats.collected))],
+              ]}
+            />
+          </div>
+        )}
+        {stats.priority.length > 0 && stats.priority.length < 5 && (
           <div className="empty">
             <CheckCircle2 />
-            {stats.priority.length ? 'All other wards are covered.' : 'All wards have enough capacity.'}
+            All other wards are covered.
           </div>
         )}
       </div>

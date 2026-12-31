@@ -2095,3 +2095,948 @@ dialog .panelHead {
     background: white;
   }
 }
+
+/* Planning, map filters and metric details */
+.demoInfo {
+  color: var(--muted);
+  font-weight: 480;
+  font-size: inherit;
+}
+.demoInfo:hover {
+  text-decoration: underline;
+}
+.metric {
+  display: block;
+  text-align: left;
+}
+.metric:hover {
+  border-color: var(--green);
+  box-shadow: var(--float);
+}
+.metricInfo {
+  margin-left: auto;
+  color: var(--faint);
+}
+.metric:hover .metricInfo {
+  color: var(--green);
+}
+.metric .delta {
+  font-size: 0.826rem;
+  color: var(--muted);
+  font-weight: 465;
+}
+.metric.red .delta {
+  color: var(--red);
+}
+.metric .spark {
+  bottom: 31px;
+  height: 40px;
+  width: 32%;
+}
+.mathRows {
+  padding: 5px 15px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.mathRows .row {
+  padding: 10px 0;
+}
+.mathRows .row:last-child {
+  color: var(--green);
+  border-top: 1px solid var(--line);
+  font-weight: 640;
+}
+.guideItem {
+  display: flex;
+  gap: 13px;
+  align-items: start;
+}
+.guideItem svg {
+  color: var(--green);
+  width: 21px;
+}
+.dialogBody .guideItem p {
+  margin-top: 4px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.mapTitle {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.mapTitle small {
+  border-left: 1px solid var(--border);
+  padding-left: 14px;
+}
+.mapTitle h2 {
+  white-space: nowrap;
+}
+.mapPanel .legend {
+  pointer-events: auto;
+  gap: 2px;
+  padding: 4px;
+  max-width: calc(100% - 72px);
+}
+.legend button {
+  gap: 6px;
+  padding: 7px 10px;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  border-radius: 6px;
+}
+.legend button:hover {
+  background: var(--soft);
+}
+.legend button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--border);
+  background: var(--soft);
+  font-weight: 650;
+}
+.legend button b {
+  font-weight: 650;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.legend i {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #13242115;
+}
+.mapTip {
+  display: grid;
+  gap: 5px;
+}
+.mapTip b {
+  line-height: 1.32;
+}
+.mapTip small {
+  font-size: 0.76rem;
+}
+.mapSearch {
+  z-index: 4;
+}
+.mapWorld[style*='touch-action: none'] {
+  cursor: grab;
+}
+.mapWorld[style*='touch-action: none']:active {
+  cursor: grabbing;
+}
+.allCovered {
+  margin: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.allCovered > svg {
+  padding: 14px;
+  border-radius: 50%;
+  width: 64px;
+  height: 64px;
+  background: var(--mint);
+  color: var(--green);
+}
+.allCovered p {
+  color: var(--muted);
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+.allCovered .facts {
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.settingsPanel {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr 1.25fr auto;
+  gap: 26px;
+  align-items: center;
+  padding: 19px var(--pad);
+}
+.settingsPanel .field {
+  gap: 8px;
+  font-weight: 620;
+}
+.settingsPanel .field .row {
+  height: 18px;
+}
+.settingsPanel .control {
+  width: 100%;
+}
+.settingsPanel .field small {
+  font-weight: 450;
+  font-size: 0.79rem;
+}
+.helpIcon {
+  color: var(--muted);
+}
+.helpIcon:hover {
+  color: var(--green);
+}
+.budgetSlider input[type='range'] {
+  height: 32px;
+  cursor: pointer;
+}
+.budgetSlider b {
+  font-size: 1rem;
+  color: var(--green);
+}
+.allocationWork {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.reviewSide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.planLinks {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  padding: 7px 0;
+}
+.assignment .form {
+  gap: 15px;
+}
+.wardEquation,
+.wardLoad,
+.tripPreview {
+  display: grid;
+  gap: 8px;
+  font-size: 0.88rem;
+}
+.wardEquation {
+  background: var(--soft);
+  padding: 12px 14px;
+  border-radius: 10px;
+}
+.wardLoad .row:last-child {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.loadBar,
+.loadViz > div > div {
+  height: 8px;
+  border-radius: 6px;
+  background: #f58b83;
+  overflow: hidden;
+}
+.loadBar i,
+.loadViz i {
+  height: 100%;
+  display: block;
+  border-radius: 5px;
+  background: #0ca574;
+  transition: width 0.2s;
+}
+.assignedTrips {
+  border-block: 1px solid var(--line);
+  padding: 14px 0;
+}
+.assignedTrips .tripRow {
+  padding: 8px 0 0;
+  border: none;
+}
+.assignedTrips .tripRow .twoLines {
+  font-size: 0.875rem;
+}
+.assignedTrips .tripRow .square {
+  background: var(--rose);
+  width: 32px;
+  height: 32px;
+}
+.assignedTrips .tripRow .square svg {
+  width: 16px;
+  height: 16px;
+}
+.tripFilter {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+.tripFilter .control {
+  min-height: 38px;
+  width: auto;
+  font-size: 0.84rem;
+}
+.tripPreview {
+  border-radius: 10px;
+  background: var(--soft);
+  padding: 12px 14px;
+  gap: 6px;
+}
+.tripPreview .row {
+  font-size: 0.86rem;
+}
+.segmented {
+  display: flex;
+  align-items: stretch;
+  border-radius: 10px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  padding: 3px;
+  gap: 3px;
+}
+.segmented button {
+  border-radius: 7px;
+  min-height: 30px;
+  padding: 3px 13px;
+  font-size: 0.84rem;
+  color: var(--muted);
+  font-weight: 550;
+}
+.segmented button[aria-pressed='true'] {
+  background: var(--panel);
+  box-shadow: 0 1px 4px #15271b1c;
+  color: var(--deep);
+  font-weight: 650;
+}
+.segmented button:hover {
+  color: var(--green);
+}
+.impact {
+  padding: 18px var(--pad);
+  background: var(--tint);
+}
+.impactHeadline {
+  font-size: 1.21rem;
+  letter-spacing: -0.035em;
+  font-weight: 660;
+  color: var(--deep);
+}
+.impact p {
+  color: var(--text);
+  margin: 5px 0 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+.loadViz {
+  margin-top: 17px;
+  display: grid;
+  gap: 9px;
+}
+.loadViz > div {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) 107px;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.8rem;
+  color: var(--text);
+}
+.loadViz > div > div {
+  background: var(--line);
+  height: 9px;
+}
+.loadViz > div:first-child i {
+  background: #88b5a4;
+}
+.loadViz b {
+  text-align: right;
+  font-weight: 560;
+}
+.comparison .detailsBtn {
+  display: flex;
+  width: 100%;
+  gap: 5px;
+  font-size: 0.82rem;
+  color: var(--green);
+  font-weight: 590;
+  padding: 12px;
+  border-block: 1px solid var(--line);
+}
+.detailsBtn:hover {
+  background: var(--soft);
+}
+.detailsBtn[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.comparison .warning {
+  font-size: 0.86rem;
+  padding: 12px;
+}
+.comparison .moves summary {
+  line-height: 1.5;
+}
+.segmented,
+.planSwitch {
+  min-width: 0;
+}
+.planSwitch,
+.planState {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: var(--gap);
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.planSwitch .textBtn {
+  margin-left: auto;
+}
+.planSwitch .segmented {
+  background: var(--line);
+}
+.planState {
+  margin-top: -9px;
+  margin-bottom: 14px;
+  justify-content: space-between;
+  font-size: 0.82rem;
+}
+.syncDot {
+  margin-right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ed9b41;
+}
+.syncSynced {
+  background: #11a16d;
+}
+.allocNav {
+  display: none;
+}
+.directory .control {
+  min-height: 38px;
+}
+@media (min-width: 1200px) {
+  .headerInner {
+    gap: 24px;
+  }
+}
+@media (max-width: 1200px) {
+  .settingsPanel {
+    gap: 16px;
+  }
+  .settingsPanel .btn {
+    padding: 0 10px;
+  }
+  .mapTitle small {
+    display: none;
+  }
+  .metric .spark {
+    height: 31px;
+    width: 26%;
+    bottom: 39px;
+  }
+  .metric .delta {
+    font-size: 0.79rem;
+  }
+  .metricInfo {
+    display: none;
+  }
+}
+@media (max-width: 1050px) {
+  .settingsPanel {
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 25px;
+  }
+  .allocationWork {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+  .comparison th,
+  .comparison td {
+    white-space: normal;
+    font-size: 0.82rem;
+    padding: 12px 8px;
+  }
+  .legend button {
+    padding: 6px;
+    font-size: 0.75rem;
+  }
+  .legend button b {
+    font-size: 0.75rem;
+  }
+  .headerTools {
+    gap: 1px;
+  }
+  .headerInner {
+    gap: 7px;
+  }
+  .guideButton {
+    display: none;
+  }
+  .metric .spark {
+    width: 24%;
+  }
+}
+@media (max-width: 900px) {
+  .mapTitle small {
+    display: inline;
+  }
+  .guideButton {
+    display: inline-flex;
+  }
+  .allocationWork {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .allocNav {
+    display: flex;
+  }
+  .allocNav .segmented {
+    width: 100%;
+    background: var(--line);
+  }
+  .allocNav button {
+    flex: 1;
+    min-height: 36px;
+  }
+  .tab0 .reviewSide,
+  .tab1 .assignment {
+    display: none;
+  }
+  .metricInfo {
+    display: block;
+  }
+  .metric .spark {
+    width: 32%;
+    height: 38px;
+    bottom: 28px;
+  }
+  .directory .actions {
+    width: 100%;
+  }
+  .directory .searchBox {
+    max-width: none;
+    flex: 1;
+  }
+  .directory .control {
+    font-size: 0.84rem;
+  }
+  .planSwitch {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .planSwitch > span {
+    order: 3;
+    width: 100%;
+    font-size: 0.82rem;
+  }
+  .planSwitch .textBtn {
+    font-size: 0.82rem;
+  }
+}
+@media (max-width: 730px) {
+  .mapTitle small {
+    display: none;
+  }
+  .metricInfo {
+    display: none;
+  }
+  .metric .spark {
+    width: 26%;
+    height: 28px;
+    bottom: 36px;
+  }
+  .directory .searchBox {
+    flex: 0 0 100%;
+  }
+  .directory .control {
+    flex: 1;
+  }
+  .directory .scrollTable {
+    max-height: 68dvh;
+  }
+  .directory table {
+    white-space: normal;
+  }
+  .directory :is(td, th):is(:nth-child(2), :nth-child(3), :nth-child(5), :nth-child(7)) {
+    display: none;
+  }
+  .directory td:last-of-type,
+  .directory th:last-of-type {
+    padding-right: 4px;
+  }
+  .directory td,
+  .directory th {
+    padding: 12px 6px;
+  }
+  .directory tr > *:first-child {
+    padding-left: 12px;
+  }
+  .directory td .twoLines {
+    max-width: 120px;
+  }
+  .directory .badge {
+    font-size: 0.72rem;
+  }
+  .segmented button {
+    padding: 4px 10px;
+  }
+  .settingsPanel {
+    gap: 14px;
+    padding: 16px;
+  }
+}
+@media (max-width: 560px) {
+  .metric .delta {
+    font-size: 0.75rem;
+  }
+  .metric .spark {
+    width: 23%;
+    height: 22px;
+    bottom: 34px;
+  }
+  .mapPanel .legend {
+    bottom: 7px;
+    max-width: calc(100% - 14px);
+    padding: 3px;
+    justify-content: center;
+    gap: 2px;
+  }
+  .legend button {
+    gap: 4px;
+    padding: 7px 4px;
+    font-size: 0.73rem;
+  }
+  .legend button b {
+    display: none;
+  }
+  .settingsPanel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 9px;
+    padding: 13px;
+  }
+  .settingsPanel .field {
+    font-size: 0.8rem;
+    gap: 6px;
+  }
+  .settingsPanel .field .row {
+    height: auto;
+    font-size: 0.8rem;
+  }
+  .settingsPanel .field small {
+    font-size: 0.74rem;
+  }
+  .settingsPanel .control {
+    font-size: 0.79rem;
+    padding: 0 8px;
+    gap: 4px;
+    min-height: 40px;
+  }
+  .settingsPanel .btn,
+  .budgetSlider {
+    grid-column: 1/-1;
+  }
+  .budgetSlider input[type='range'] {
+    height: 25px;
+    margin: 0;
+  }
+  .planState {
+    margin-top: 0;
+    margin-bottom: 10px;
+    font-size: 0.79rem;
+  }
+  .planState .textBtn {
+    font-size: 0.78rem;
+  }
+  .comparison :is(th, td) {
+    font-size: 0.75rem;
+    padding: 11px 6px;
+  }
+  .comparison :is(th, td):not(:first-child) {
+    white-space: nowrap;
+  }
+  .tripFilter .control {
+    min-height: 36px;
+    padding: 0 8px;
+    gap: 5px;
+    font-size: 0.79rem;
+  }
+  .loadViz > div {
+    grid-template-columns: 59px minmax(0, 1fr) 94px;
+    font-size: 0.74rem;
+  }
+  .segmented button {
+    font-size: 0.79rem;
+    padding: 4px 8px;
+  }
+  .guideButton {
+    display: inline-flex;
+  }
+  .wardSummary .form > .actions .btn {
+    flex: 1;
+  }
+  .topline .sub {
+    font-size: 0.8rem;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .planSwitch > span {
+    font-size: 0.77rem;
+  }
+  .mapBtns > div button {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (max-width: 390px) {
+  .directory .control {
+    padding: 0 8px;
+    font-size: 0.75rem;
+    gap: 4px;
+  }
+  .directory .control > svg:first-child {
+    display: none;
+  }
+  .directory td .twoLines {
+    max-width: 105px;
+  }
+  .comparison :is(th, td) {
+    font-size: 0.72rem;
+    padding: 9px 4px;
+  }
+  .tripFilter {
+    gap: 6px;
+  }
+  .segmented button {
+    padding: 4px 6px;
+  }
+  .topline .sub {
+    font-size: 0.76rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.assignedTrips summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 570;
+  gap: 8px;
+}
+.assignedTrips summary span:last-child {
+  color: var(--green);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.assignedTrips[open] summary svg {
+  transform: rotate(180deg);
+}
+.assignedTrips[open] .tripRow {
+  margin-top: 8px;
+}
+.menu .menuGuide,
+.reviewMobile {
+  display: none;
+}
+.comparison .moves {
+  max-height: 300px;
+  overflow: auto;
+}
+.feed article > .row small {
+  flex: none;
+}
+.toast {
+  bottom: 14px;
+  font-size: 0.86rem;
+  padding: 12px 17px;
+}
+.allocationWork,
+#assignment,
+.feed {
+  scroll-margin-top: 15px;
+}
+@media (max-width: 1050px) and (min-width: 901px) {
+  .menu .menuGuide {
+    display: flex;
+  }
+}
+@media (max-width: 900px) {
+  .allocNav {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--bg);
+    padding: 5px 0;
+  }
+  .allocationWork,
+  #assignment {
+    scroll-margin-top: 61px;
+  }
+  .reviewMobile {
+    display: flex;
+  }
+  .settingsPanel {
+    align-items: start;
+  }
+  .settingsPanel > .btn {
+    align-self: center;
+  }
+  .directory .scrollTable {
+    scrollbar-gutter: stable;
+  }
+  .directory .scrollTable table {
+    table-layout: fixed;
+  }
+  .directory td .twoLines {
+    max-width: 100%;
+  }
+  .directory td,
+  .directory th {
+    white-space: normal;
+  }
+}
+@media (min-width: 731px) and (max-width: 900px) {
+  .directory th:first-child {
+    width: 21%;
+  }
+  .directory th:nth-last-child(2) {
+    width: 20%;
+  }
+  .directory th:last-child {
+    width: 6%;
+  }
+}
+@media (max-width: 730px) {
+  .directory th:first-child {
+    width: 39%;
+  }
+  .directory th:nth-child(4) {
+    width: 25%;
+  }
+  .directory th:nth-child(6) {
+    width: 36%;
+  }
+  .directory .badge {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.25;
+    text-align: center;
+    padding: 5px;
+  }
+  .directory .badge i {
+    display: none;
+  }
+  .settingsPanel .control > span {
+    white-space: normal;
+    text-overflow: initial;
+    font-size: 0.8rem;
+    text-align: left;
+  }
+  .settingsPanel .control {
+    padding: 5px 9px;
+  }
+}
+@media (max-width: 440px) {
+  .guideButton {
+    display: none;
+  }
+  .menu .menuGuide {
+    display: flex;
+  }
+  .headerInner {
+    gap: 0;
+  }
+  .topline .actions {
+    flex-wrap: nowrap;
+  }
+  .topline .control:not(.date) span {
+    max-width: 48vw;
+  }
+  .directory .badge {
+    font-size: 0.71rem;
+  }
+  .settingsPanel .control {
+    min-height: 45px;
+  }
+  .planSwitch > span {
+    line-height: 1.45;
+  }
+  .tripFilter .control {
+    width: auto;
+    flex: 1;
+  }
+  .legend button {
+    padding: 7px 3px;
+  }
+  .brand {
+    gap: 6px;
+  }
+}
+@media (max-width: 360px) {
+  body {
+    min-width: 0;
+  }
+  .shell {
+    width: calc(100% - 20px);
+  }
+  .brand {
+    font-size: 1.14rem;
+  }
+  .headerTools .square {
+    width: 31px;
+  }
+  .profile {
+    padding-left: 7px;
+  }
+  .headerTools .square svg {
+    width: 19px;
+  }
+  .avatar svg {
+    display: none;
+  }
+  .topline .btn,
+  .topline .control {
+    padding: 0 6px;
+  }
+  .topline .control.date svg:last-of-type {
+    display: none;
+  }
+  .directory td,
+  .directory th {
+    padding: 11px 3px;
+  }
+  .directory th:first-child {
+    width: 35%;
+  }
+  .directory th:nth-child(4) {
+    width: 26%;
+  }
+  .directory th:nth-child(6) {
+    width: 39%;
+  }
+  .directory tr > *:first-child {
+    padding-left: 7px;
+  }
+  .metricTitle {
+    letter-spacing: -0.025em;
+  }
+  .comparison :is(th, td) {
+    font-size: 0.7rem;
+  }
+  .comparison .actions .btn {
+    padding: 0 7px;
+    font-size: 0.77rem;
+  }
+  .comparison .actions .btn svg {
+    display: none;
+  }
+  .settingsPanel .field .row {
+    font-size: 0.75rem;
+  }
+  .tripFilter .control {
+    padding: 0 5px;
+  }
+  .tripPreview .row {
+    font-size: 0.78rem;
+  }
+  .metric .delta {
+    font-size: 0.72rem;
+  }
+}

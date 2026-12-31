@@ -81,7 +81,7 @@ export const fuelRate = 94
 const single = Array.from({ length: 60 }, (_, i) => ((i * 17 + 8) % 60) + 1)
 export const original = { shifts: 2, jobs: slots.map((s) => single[s] || 0) }
 export const initial = () => ({ current: original, draft: original, budget: 32000, reports: [], sent: null })
-export const round = (n) => Math.round(n * 10) / 10
+export const round = (n) => Math.round(n * 10) / 10 + 0
 export const sum = (list, fn) => list.reduce((a, b) => a + fn(b), 0)
 export const today = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10)
 export const offset = (date, d) => new Date(Date.parse(date) + 86400000 * d).toISOString().slice(0, 10)
@@ -193,10 +193,50 @@ export function assign(plan, s, id) {
   jobs[s] = id
   return { ...plan, jobs }
 }
-export const objectives = ['Minimize backlog', 'Highest demand first', 'Lower operating cost']
+export const objectives = [
+  'Minimize backlog',
+  'Highest demand first',
+  'Balance cost and coverage',
+  'Use reserves only',
+]
+// Every option includes the lost capacity at the donor, if applicable.
+export function tripOptions(stats, plan, ward, budget) {
+  const w = stats.rows[ward - 1]
+  return slots
+    .filter((s) => shiftOf(s) < plan.shifts && plan.jobs[s] !== ward)
+    .map((s) => {
+      const donor = stats.rows[plan.jobs[s] - 1]
+      const route = trip(w, s),
+        old = donor && trip(donor, s)
+      const fuel = stats.fuel + route.fuel - (old?.fuel || 0)
+      const left = round(Math.max(0, w.backlog - route.t.cap))
+      const lost = donor ? round(Math.max(0, donor.need - donor.capacity + route.t.cap)) : 0
+      const net = round(w.backlog - left - lost + (donor?.backlog || 0))
+      return {
+        ...route,
+        donor,
+        fuel,
+        left,
+        lost,
+        net,
+        cost: route.total - (old?.total || 0),
+        feasible: fuel <= budget,
+      }
+    })
+    .sort(
+      (a, b) =>
+        Number(b.feasible) - Number(a.feasible) ||
+        b.net - a.net ||
+        a.left - b.left ||
+        Number(!!a.donor) - Number(!!b.donor) ||
+        a.cost - b.cost ||
+        a.s - b.s,
+    )
+}
+
 // Bounded local search. Each step considers reassignment, activation, release and
 // pair swaps, accounting for the effect on both endpoints of each route change.
-export function optimize(wards, plan, budget, mode = 0, focus = 0) {
+function search(wards, plan, budget, mode, focus) {
   const jobs = [...plan.jobs],
     size = N * plan.shifts
   const init = evaluate(wards, plan),
@@ -210,8 +250,8 @@ export function optimize(wards, plan, budget, mode = 0, focus = 0) {
     const score = 0.4 * w.opening + 0.3 * w.forecast + 0.2 * (1 - w.distance / 12) + 0.1 * w.extra
     return (
       left *
-        ((mode === 2 ? 1400 : 25000) +
-          (mode === 1 ? w.need * 8000 : score * 500) +
+        ((mode === 2 ? 420 : 25000) +
+          (mode === 1 ? w.need * 8000 : score * (mode === 2 ? 60 : 500)) +
           (focus === id ? 100000 : 0)) +
       (left > 0.001 ? 600 : 0) +
       (c === 0 ? 50000 : 0)
@@ -225,12 +265,13 @@ export function optimize(wards, plan, budget, mode = 0, focus = 0) {
       // j is the other slot for swaps
       const from = jobs[a],
         swap = j !== undefined
-      if (from === b || (!from && swap) || (!b && swap)) return
+      if (from === b || (mode === 3 && (from || swap))) return
       const diff = cap[a] - (swap ? cap[j] : 0)
-      if (swap && !diff) return
+      if (swap && !diff && shiftOf(a) === shiftOf(j)) return
       const x = from ? costs[from - 1] : null,
         y = b ? costs[b - 1] : null
-      const net = (key) => (y ? y[a][key] : 0) - (x ? x[a][key] : 0) + (swap ? x[j][key] - y[j][key] : 0)
+      const net = (key) =>
+        (y ? y[a][key] : 0) - (x ? x[a][key] : 0) + (swap ? (x?.[j][key] || 0) - (y?.[j][key] || 0) : 0)
       const change = net('fuel')
       if (fuel + change > budget + 1e-6 && change >= -0.001) return
       const gain =
@@ -259,7 +300,58 @@ export function optimize(wards, plan, budget, mode = 0, focus = 0) {
     jobs[a] = b
     if (j !== undefined) jobs[j] = from
   }
-  return { shifts: plan.shifts, jobs }
+  const result = { shifts: plan.shifts, jobs }
+  const stats = evaluate(wards, result)
+  const score = stats.total + sum(stats.rows, (r) => penalty(r.id, r.capacity))
+  return { result, stats, score }
+}
+export function optimize(wards, plan, budget, mode = 0, focus = 0, baseline = original) {
+  // An earlier draft may be a poor starting point for a tighter budget.
+  // Compare it to the dispatched roster and to a fresh schedule.
+  if (mode === 3) return search(wards, plan, budget, mode, focus).result
+  const seeds = [plan.jobs, baseline.jobs, slots.map(() => 0)]
+  const tried = new Set()
+  const options = []
+  for (const jobs of seeds) {
+    const key = jobs.slice(0, plan.shifts * N).join(',')
+    if (tried.has(key)) continue
+    tried.add(key)
+    const start = jobs.slice(0, plan.shifts * N).concat(plan.jobs.slice(plan.shifts * N))
+    options.push(search(wards, { ...plan, jobs: start }, budget, mode, focus))
+  }
+  // The high-volume ordering sometimes finds a better constrained solution.
+  if (!mode && !focus && options.every((o) => o.stats.backlog > 0)) {
+    const other = search(
+      wards,
+      { ...plan, jobs: baseline.jobs.slice(0, plan.shifts * N).concat(plan.jobs.slice(plan.shifts * N)) },
+      budget,
+      1,
+      0,
+    )
+    if (options.every((o) => o.stats.backlog > other.stats.backlog)) options.push(other)
+  }
+  options.sort(
+    (a, b) =>
+      Math.max(0, a.stats.fuel - budget) - Math.max(0, b.stats.fuel - budget) ||
+      (mode === 0 && !focus ? a.stats.backlog - b.stats.backlog : 0) ||
+      a.score - b.score ||
+      changes(plan, a.result).length - changes(plan, b.result).length,
+  )
+  const winner = options[0].result
+  // Equivalent trucks cost the same. Retain existing crews and routes wherever possible.
+  const stable = [...winner.jobs]
+  for (let s = 0; s < plan.shifts * N; s++) {
+    if (stable[s] === baseline.jobs[s]) continue
+    const replacement = stable.findIndex(
+      (id, j) =>
+        shiftOf(j) === shiftOf(s) &&
+        id === baseline.jobs[s] &&
+        id !== baseline.jobs[j] &&
+        truckAt(j).cap === truckAt(s).cap,
+    )
+    if (replacement >= 0) [stable[s], stable[replacement]] = [stable[replacement], stable[s]]
+  }
+  return { ...winner, jobs: stable }
 }
 export function changes(a, b) {
   return slots
@@ -299,4 +391,35 @@ export function validState(v) {
     ) &&
     (v.sent === null || int(v.sent, 1, 1e13))
   )
+}
+
+// A worker can submit a pickup while another browser edits the draft.
+// Keep independent edits together. A dispatcher must review any newer version.
+export function mergeConcurrent(base, local, remote) {
+  if (!validState(base) || !validState(local) || !validState(remote)) return null
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  if (same(local, remote)) return remote
+  if (local.sent !== base.sent || !same(local.current, base.current)) return null
+  const result = { ...remote }
+  for (const key of ['draft', 'budget']) {
+    if (same(local[key], base[key])) continue
+    if (remote.sent !== base.sent || (!same(remote[key], base[key]) && !same(remote[key], local[key])))
+      return null
+    result[key] = local[key]
+  }
+  const oldTime = new Set(base.reports.map((r) => r.time))
+  const messages = new Map(remote.reports.map((r) => [r.time, r]))
+  if (base.reports.some((r) => !messages.has(r.time) || !local.reports.some((l) => l.time === r.time)))
+    return null
+  for (const entry of local.reports) {
+    const existing = messages.get(entry.time)
+    if (!existing) {
+      messages.set(entry.time, entry)
+      continue
+    }
+    if (!oldTime.has(entry.time) && !same(entry, existing)) return null
+    messages.set(entry.time, { ...existing, closed: existing.closed || entry.closed })
+  }
+  result.reports = [...messages.values()].sort((a, b) => b.time - a.time)
+  return validState(result) ? result : null
 }

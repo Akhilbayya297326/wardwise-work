@@ -162,9 +162,12 @@ export function Shape({ row, mini = false }) {
   )
 }
 export const match = (row, q) =>
-  ('ward ' + row.id + ' ' + row.name).toLowerCase().includes(q.trim().toLowerCase()) ||
-  String(row.id).padStart(2, '0') === q.trim()
+  /^\d+$/.test(q.trim())
+    ? String(row.id).startsWith(String(Number(q)))
+    : ('ward ' + row.id + ' ' + row.name).toLowerCase().includes(q.trim().toLowerCase()) ||
+      String(row.id).padStart(2, '0') === q.trim()
 export function WardMap({ rows, open }) {
+  const [keyFilter, filter] = useState(null)
   const [layer, setLayer] = useState(0),
     [full, setFull] = useState(false),
     [query, setQuery] = useState(''),
@@ -173,6 +176,7 @@ export function WardMap({ rows, open }) {
     [hover, setHover] = useState(null)
   const drag = useRef(null),
     box = useRef()
+  const counts = keys[layer].map((k, i) => rows.filter((w) => level(w, layer) === i).length)
   const results = rows
     .filter((w) => match(w, query))
     .sort((a, b) => (Number(query) === b.id) - (Number(query) === a.id))
@@ -226,13 +230,27 @@ export function WardMap({ rows, open }) {
   return (
     <section className={'panel mapPanel' + (full ? ' expanded' : '')}>
       <div className="panelHead">
-        <h2>Ward map</h2>
+        <div className="mapTitle">
+          <h2>Ward map</h2>
+          <small>
+            {keyFilter !== null
+              ? counts[keyFilter] + ' highlighted · ' + keys[layer][keyFilter]
+              : 'Select a ward to see resources'}
+          </small>
+        </div>
         <div className="actions">
           <label className="control small">
             <Layers size={16} />
             {layers[layer]}
             <ChevronDown size={15} />
-            <select aria-label="Map layer" value={layer} onChange={(e) => setLayer(+e.target.value)}>
+            <select
+              aria-label="Map layer"
+              value={layer}
+              onChange={(e) => {
+                setLayer(+e.target.value)
+                filter(null)
+              }}
+            >
               {layers.map((n, i) => (
                 <option value={i} key={n}>
                   {n}
@@ -276,7 +294,7 @@ export function WardMap({ rows, open }) {
               const w = rows[g.id - 1],
                 n = level(w, layer),
                 active = hover?.row?.id === g.id,
-                dim = query && !match(w, query)
+                dim = query ? !match(w, query) : keyFilter !== null && keyFilter !== n
               const go = () => open(g.id)
               return (
                 <g
@@ -285,7 +303,7 @@ export function WardMap({ rows, open }) {
                   tabIndex={0}
                   role="button"
                   aria-label={'Ward ' + g.id + ', ' + w.name + ', ' + statusNames[w.status]}
-                  opacity={dim ? 0.32 : 1}
+                  opacity={dim ? 0.17 : 1}
                   onClick={() => {
                     if (!drag.current?.moved) go()
                   }}
@@ -329,7 +347,10 @@ export function WardMap({ rows, open }) {
                   e.target.blur()
                 }
               }}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                filter(null)
+              }}
             />
             {query && (
               <button aria-label="Clear search" onClick={() => setQuery('')}>
@@ -371,6 +392,7 @@ export function WardMap({ rows, open }) {
           <button
             aria-label="Recenter map"
             onClick={() => {
+              filter(null)
               setPos({ z: 1, x: 0, y: 0 })
               setQuery('')
             }}
@@ -380,10 +402,19 @@ export function WardMap({ rows, open }) {
         </div>
         <div className="legend">
           {keys[layer].map((k, i) => (
-            <span key={k}>
+            <button
+              key={k}
+              title={'Highlight ' + k.toLowerCase() + ' wards'}
+              aria-pressed={keyFilter === i}
+              onClick={() => {
+                filter(keyFilter === i ? null : i)
+                setQuery('')
+              }}
+            >
               <i style={{ background: palettes[layer][i] }} />
               {k}
-            </span>
+              <b>{counts[i]}</b>
+            </button>
           ))}
         </div>
         {hover && (
@@ -391,8 +422,12 @@ export function WardMap({ rows, open }) {
             <b>
               Ward {hover.row.id} · {hover.row.name}
             </b>
-            <small>{hover.row.demand} t demand</small>
-            <small>{hover.row.backlog} t backlog</small>
+            <small>
+              {hover.row.need} t to collect · {hover.row.capacity} t capacity
+            </small>
+            <small>
+              {hover.row.backlog ? hover.row.backlog + ' t backlog' : statusNames[hover.row.status]}
+            </small>
           </div>
         )}
       </div>

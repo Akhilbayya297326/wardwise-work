@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
-import { Trash2, Truck, Layers3, IndianRupee, TrendingDown, TrendingUp, Minus } from 'lucide-react'
+import { Trash2, Truck, Layers3, IndianRupee, Info } from 'lucide-react'
 import { offset, makeWards, evaluate, original, round, types, sum } from './model.mjs'
-import { money, tons, Select, options } from './ui'
+import { money, tons, Select, options, Dialog } from './ui'
 export function useHistory(date, stats) {
   return useMemo(
     () => [
@@ -62,47 +62,95 @@ function Spark({ data, id }) {
   )
 }
 export function Metrics({ history }) {
+  const [detail, setDetail] = useState(null)
+  const s = history.at(-1)
+  const descriptions = {
+    demand: [
+      tons(s.opening) + ' carried over',
+      'Today’s demand includes new waste and field reports. Add the waste left from the previous day to find the total to collect.',
+      [
+        ['Daily demand', tons(s.demand)],
+        ['Carried over', tons(s.opening)],
+        ['To collect', tons(s.need)],
+      ],
+    ],
+    capacity: [
+      round(s.util) + '% utilized',
+      'Capacity adds the payload of every assigned trip. A surplus in one ward cannot clear a shortage elsewhere until a truck moves.',
+      [
+        ['Assigned trips', s.trips.length],
+        ['Capacity', tons(s.capacity)],
+        ['Projected collection', tons(s.collected)],
+      ],
+    ],
+    backlog: [
+      s.priority.length
+        ? s.priority.length + ' overloaded ' + (s.priority.length === 1 ? 'ward' : 'wards')
+        : 'All wards covered',
+      'Backlog adds what each ward cannot collect after its assigned trips. A ward is near capacity from 82% to 100% of its load limit.',
+      [
+        ['To collect', tons(s.need)],
+        ['Projected collection', tons(s.collected)],
+        ['Remaining', tons(s.backlog)],
+      ],
+    ],
+    unit: [
+      money(s.total) + ' total',
+      'Cost per ton divides fuel, crew and maintenance costs by the amount the plan can actually collect. The fuel limit applies only to fuel.',
+      [
+        ['Total cost', money(s.total)],
+        ['Projected collection', tons(s.collected)],
+        ['Cost per ton', money(s.unit)],
+      ],
+    ],
+  }
   return (
-    <section className="metrics">
-      {metricDefs.map(([key, title, Icon]) => {
-        const values = history.map((day) => day[key]),
-          n = values.at(-1),
-          prev = values.at(-2)
-        const delta = n != null && prev ? round(((n - prev) * 100) / prev) : 0
-        const red = key === 'backlog' && n > 0
-        const Trend = delta > 0 ? TrendingUp : delta < 0 ? TrendingDown : Minus
-        const bad =
-          delta && (key === 'unit' || key === 'backlog' ? delta > 0 : delta < 0 && key === 'capacity')
-        return (
-          <div className={'panel metric' + (red ? ' red' : '')} key={key}>
-            <div className="metricTitle">
-              <span>
-                <Icon size={18} />
-              </span>
-              {title}
+    <>
+      <section className="metrics">
+        {metricDefs.map(([key, title, Icon]) => {
+          const values = history.map((day) => day[key]),
+            n = values.at(-1)
+          return (
+            <button
+              className={'panel metric' + (key === 'backlog' && n > 0 ? ' red' : '')}
+              key={key}
+              onClick={() => setDetail(key)}
+              aria-label={title + ' · ' + (key === 'unit' ? money(n) : tons(n)) + ' · Show calculation'}
+            >
+              <div className="metricTitle">
+                <span>
+                  <Icon size={18} />
+                </span>
+                {title}
+                <Info className="metricInfo" size={15} />
+              </div>
+              <div className="bigNumber">
+                {key === 'unit' ? money(n) : n}
+                {key !== 'unit' && <span>tons</span>}
+              </div>
+              <div className="delta">{descriptions[key][0]}</div>
+              {n != null && <Spark id={'line' + key} data={values} />}
+            </button>
+          )
+        })}
+      </section>
+      {detail && (
+        <Dialog title={metricDefs.find((m) => m[0] === detail)[1]} close={() => setDetail(null)}>
+          <div className="padded form dialogBody">
+            <p>{descriptions[detail][1]}</p>
+            <div className="mathRows">
+              {descriptions[detail][2].map(([label, value]) => (
+                <div className="row" key={label}>
+                  <span>{label}</span>
+                  <b>{value}</b>
+                </div>
+              ))}
             </div>
-            <div className="bigNumber">
-              {key === 'unit' ? money(n) : n}
-              {key !== 'unit' && <span>tons</span>}
-            </div>
-            <div className="delta">
-              {n == null ? (
-                'No collection'
-              ) : (
-                <>
-                  <b className={bad ? 'negative' : delta ? 'positive' : ''}>
-                    <Trend size={15} />
-                    {Math.abs(delta)}%
-                  </b>{' '}
-                  vs yesterday
-                </>
-              )}
-            </div>
-            {n != null && <Spark id={'line' + key} data={values} />}
+            {!(detail === 'unit' && s.unit === null) && <Trend history={history} metric={detail} />}
           </div>
-        )
-      })}
-    </section>
+        </Dialog>
+      )}
+    </>
   )
 }
 const green = '#0aa36d'
@@ -217,9 +265,11 @@ export function Costs({ stats, budget }) {
     </section>
   )
 }
-export function Trend({ history, ward }) {
+export function Trend({ history, ward, metric }) {
   const [index, set] = useState(13)
-  const values = history.map((d) => (ward ? d.rows[ward - 1].demand : d.demand))
+  const values = history.map((d) => (ward ? d.rows[ward - 1].demand : d[metric || 'demand']))
+  const unit = metric === 'unit' ? money : tons
+  const chartId = React.useId()
   const low = Math.floor(Math.min(...values) * 0.95),
     range = Math.max(1, Math.ceil(Math.max(...values) * 1.02) - low)
   const coords = values.map((n, i) => [i * 40, 148 - ((n - low) / range) * 140])
@@ -229,15 +279,15 @@ export function Trend({ history, ward }) {
   return (
     <section className="panel chart">
       <div className="panelHead">
-        <h2>Daily waste trend</h2>
+        <h2>{metric ? '14-day trend' : 'Daily waste trend'}</h2>
         <span className="trendLabel">
-          {fmt(index)} · {tons(values[index])}
+          {fmt(index)} · {unit(values[index])}
         </span>
       </div>
       <div className="trend" onPointerLeave={() => set(13)}>
         <svg viewBox="0 0 520 165" preserveAspectRatio="none">
           <defs>
-            <linearGradient id="trend" x1="0" x2="0" y1="0" y2="1">
+            <linearGradient id={chartId} x1="0" x2="0" y1="0" y2="1">
               <stop stopColor={green} stopOpacity=".24" />
               <stop offset="1" stopColor={green} stopOpacity="0" />
             </linearGradient>
@@ -245,7 +295,7 @@ export function Trend({ history, ward }) {
           {[0, 1, 2, 3].map((i) => (
             <path key={i} d={'M0 ' + (i * 52 + 4) + 'H520'} stroke="var(--line)" strokeDasharray="5 4" />
           ))}
-          <path d={d + 'L520 165H0Z'} fill="url(#trend)" />
+          <path d={d + 'L520 165H0Z'} fill={'url(#' + chartId + ')'} />
           <path d={d} fill="none" stroke={green} strokeWidth="3" vectorEffect="non-scaling-stroke" />
           {coords.map(([x, y], i) => (
             <circle
@@ -262,7 +312,7 @@ export function Trend({ history, ward }) {
         {values.map((v, i) => (
           <button
             key={i}
-            aria-label={fmt(i) + ' ' + tons(v)}
+            aria-label={fmt(i) + ' ' + unit(v)}
             onPointerEnter={() => set(i)}
             onFocus={() => set(i)}
             onClick={() => set(i)}
